@@ -44,32 +44,42 @@ fn park_draw(mut p: kit.Picture, g: Play) {
     for i in 0..g.level.len() {
         if i < 5 {
             p.solid(g.level[i], if i == 0 { floor } else { wall })
+            if i == 0 {
+                p.of(.Limestone)
+                p.old()
+            } else {
+                p.of(.Stone)
+            }
         }
     }
     // everything the seed placed
     for f in g.park.feats {
         if f.kind == K_QP || f.kind == K_BANK || f.kind == K_SNAKE || f.kind == K_STAIR || f.kind == K_BENCH {
             p.solid(g.level[f.solid], concrete_of(f.kind))
+            p.of(.Limestone)
+            p.old()
         } else if f.kind == K_LEDGE {
             p.solid(g.level[f.solid], kit.rgb(0x8C887E))
+            p.of(.Limestone)
+            p.old()
             let edge = f.at.plus(kit.UP.times(f.size.y / 2.0 + 0.012))
             p.add(kit.Thing { shape: .Box, at: edge, size: kit.vec3(f.size.x * 0.96, 0.02, f.size.z * 0.96), color: kit.rgb(PAINT), casts: false })
         } else if f.kind == K_RAIL {
-            p.add(kit.Thing { shape: .Box, at: f.at, size: f.size, color: kit.rgb(METAL), metal: 0.8, rough: 0.35 })
+            p.add(kit.Thing { shape: .Box, at: f.at, size: f.size, color: kit.rgb(METAL), stuff: .Rust })
             let along_z = f.size.z > f.size.x
             for side in [-1.4f32, 1.4] {
                 let post_at = f.at.plus(kit.UP.times(-0.31)).plus(if along_z { kit.vec3(0.0, 0.0, side) } else { kit.vec3(side, 0.0, 0.0) })
-                p.add(kit.Thing { shape: .Box, at: post_at, size: kit.vec3(0.09, 0.62, 0.09), color: kit.rgb(0x4A4E56), metal: 0.6 })
+                p.add(kit.Thing { shape: .Box, at: post_at, size: kit.vec3(0.09, 0.62, 0.09), color: kit.rgb(0x4A4E56), stuff: .Metal })
             }
         } else if f.kind == K_CAN {
-            p.add(kit.Thing { shape: .Box, at: f.at.plus(kit.UP.times(0.45)), size: kit.vec3(0.5, 0.9, 0.5), color: kit.rgb(0x4E6A52), metal: 0.5, rough: 0.5 })
-            p.add(kit.Thing { shape: .Box, at: f.at.plus(kit.UP.times(0.92)), size: kit.vec3(0.56, 0.06, 0.56), color: kit.rgb(0x3E5644), metal: 0.5 })
+            p.add(kit.Thing { shape: .Box, at: f.at.plus(kit.UP.times(0.45)), size: kit.vec3(0.5, 0.9, 0.5), color: kit.rgb(0x4E6A52), stuff: .Rust })
+            p.add(kit.Thing { shape: .Box, at: f.at.plus(kit.UP.times(0.92)), size: kit.vec3(0.56, 0.06, 0.56), color: kit.rgb(0x3E5644), stuff: .Rust })
         } else if f.kind == K_LINE {
             let line_at = f.at.plus(kit.UP.times(0.012))
             p.add(kit.Thing { shape: .Box, at: line_at, turn: about_y(f.yaw), size: f.size, color: kit.rgb(PAINT).faded(0.55), casts: false })
         } else if f.kind == K_LAMP {
-            p.add(kit.Thing { shape: .Box, at: f.at.plus(kit.UP.times(2.8)), size: kit.vec3(0.18, 5.6, 0.18), color: kit.rgb(0x33363C), metal: 0.5 })
-            p.add(kit.Thing { shape: .Box, at: f.at.plus(kit.UP.times(5.5)), size: kit.vec3(0.7, 0.24, 0.45), color: kit.rgb(0x22242A), glow: 1.6 })
+            p.add(kit.Thing { shape: .Box, at: f.at.plus(kit.UP.times(2.8)), size: kit.vec3(0.18, 5.6, 0.18), color: kit.rgb(0x33363C), stuff: .Metal })
+            p.add(kit.Thing { shape: .Box, at: f.at.plus(kit.UP.times(5.5)), size: kit.vec3(0.7, 0.24, 0.45), color: kit.rgb(0x22242A), stuff: .Metal, glow: 1.6 })
             p.lamp(f.at.plus(kit.UP.times(5.3)), kit.rgb(0xFFC46A), 17.0, 1.0)
         } else if f.kind == K_GATE {
             // a dark gap in the fence, posts and a red light over it
@@ -78,7 +88,7 @@ fn park_draw(mut p: kit.Picture, g: Play) {
             p.add(kit.Thing { shape: .Box, at: gap, size: kit.vec3(3.4, 2.7, 0.3), color: kit.rgb(0x101216) })
             for side in [-1.8f32, 1.8] {
                 let post_at = f.at.plus(kit.UP.times(1.5)).plus(if f.at.x != 0.0 { kit.vec3(0.0, 0.0, side) } else { kit.vec3(side, 0.0, 0.0) })
-                p.add(kit.Thing { shape: .Box, at: post_at, size: kit.vec3(0.22, 3.0, 0.22), color: kit.rgb(0x2A2D33) })
+                p.add(kit.Thing { shape: .Box, at: post_at, size: kit.vec3(0.22, 3.0, 0.22), color: kit.rgb(0x2A2D33), stuff: .Metal })
             }
             p.add(kit.Thing { shape: .Box, at: f.at.plus(kit.UP.times(2.85)), size: kit.vec3(0.5, 0.12, 0.12), color: kit.rgb(0xC03028), glow: 2.0 })
             p.lamp(f.at.plus(kit.UP.times(2.7)), kit.rgb(0xE04030), 9.0, 0.5)

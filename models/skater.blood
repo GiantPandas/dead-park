@@ -1,0 +1,200 @@
+/// The skater: a rider in a helmet, goggles and a gaiter, jacket and jeans,
+/// standing ready on the board. Faces +z as figures do, feet at the origin.
+namespace models
+
+@derive(Copy)
+pub struct Skater {}
+
+priv const RUST: carve.V3 = carve.V3.srgb(181u8, 80u8, 46u8)
+priv const RUST_DARK: carve.V3 = carve.V3.srgb(128u8, 56u8, 34u8)
+priv const RUST_LIGHT: carve.V3 = carve.V3.srgb(206u8, 112u8, 66u8)
+priv const DENIM: carve.V3 = carve.V3.srgb(57u8, 73u8, 107u8)
+priv const DENIM_WORN: carve.V3 = carve.V3.srgb(96u8, 112u8, 140u8)
+priv const DARK: carve.V3 = carve.V3.srgb(42u8, 45u8, 52u8)
+priv const CLOTH_DARK: carve.V3 = carve.V3.srgb(58u8, 64u8, 56u8)
+priv const SOLE: carve.V3 = carve.V3.srgb(46u8, 42u8, 40u8)
+priv const DIRT: carve.V3 = carve.V3.srgb(74u8, 56u8, 42u8)
+
+/// One limb: a capsule from a to b with round ends, melted into the body.
+priv fn limb(p: carve.V3, a: (f32, f32, f32), b: (f32, f32, f32), r: f32) -> f32 {
+    carve.sdf_capsule(p, carve.at3(a.0, a.1, a.2), carve.at3(b.0, b.1, b.2), r)
+}
+
+impl carve.Shape for Skater {
+    fn room(f: Self) -> (carve.V3, carve.V3) {
+        (carve.at3(-0.34, -0.08, -0.20), carve.at3(0.34, 1.80, 0.24))
+    }
+
+    fn body(f: Self, p: carve.V3) -> f32 {
+        // the jacket: a bulked torso with shoulders
+        let chest = carve.sdf_round_box(p.sub(carve.at3(0.0, 1.16, 0.0)), carve.at3(0.155, 0.20, 0.115), 0.075)
+        let belly = carve.sdf_ellipsoid(p.sub(carve.at3(0.0, 1.05, 0.0)), carve.at3(0.15, 0.13, 0.115))
+        let shoulders = carve.sdf_ellipsoid(p.sub(carve.at3(0.0, 1.37, 0.0)), carve.at3(0.185, 0.095, 0.125))
+        let torso = carve.sdf_smin_cubic(
+            carve.sdf_smin_cubic(chest, belly, 0.06),
+            shoulders,
+            0.05,
+        )
+        // the pelvis in jeans
+        let hips = carve.sdf_ellipsoid(p.sub(carve.at3(0.0, 0.95, 0.0)), carve.at3(0.145, 0.115, 0.115))
+        // arms, held a hand's breadth from the body, elbows a little bent:
+        // upper arm, then forearm, then the gloved hand
+        let arm_l = carve.sdf_smin_cubic(
+            carve.sdf_smin_cubic(
+                limb(p, (-0.19, 1.42, 0.0), (-0.235, 1.14, -0.02), 0.052),
+                limb(p, (-0.235, 1.14, -0.02), (-0.255, 0.90, 0.02), 0.045),
+                0.02,
+            ),
+            carve.sdf_sphere(p.sub(carve.at3(-0.255, 0.885, 0.025)), 0.05),
+            0.02,
+        )
+        let arm_r = carve.sdf_smin_cubic(
+            carve.sdf_smin_cubic(
+                limb(p, (0.19, 1.42, 0.0), (0.235, 1.14, -0.02), 0.052),
+                limb(p, (0.235, 1.14, -0.02), (0.255, 0.90, 0.02), 0.045),
+                0.02,
+            ),
+            carve.sdf_sphere(p.sub(carve.at3(0.255, 0.885, 0.025)), 0.05),
+            0.02,
+        )
+        let arms = carve.sdf_smin_cubic(arm_l, arm_r, 0.02)
+        // legs, knees soft, feet apart as they stand on a board
+        let leg_l = carve.sdf_smin_cubic(
+            limb(p, (-0.105, 0.92, 0.0), (-0.115, 0.50, 0.02), 0.078),
+            limb(p, (-0.115, 0.50, 0.02), (-0.115, 0.10, -0.02), 0.06),
+            0.03,
+        )
+        let leg_r = carve.sdf_smin_cubic(
+            limb(p, (0.105, 0.92, 0.0), (0.115, 0.50, 0.02), 0.078),
+            limb(p, (0.115, 0.50, 0.02), (0.115, 0.10, -0.02), 0.06),
+            0.03,
+        )
+        let legs = carve.sdf_smin_cubic(leg_l, leg_r, 0.02)
+        // shoes, soles down to the ground as they stand on the board
+        let shoe_l = carve.sdf_round_box(p.sub(carve.at3(-0.115, 0.065, 0.03)), carve.at3(0.05, 0.04, 0.11), 0.025)
+        let shoe_r = carve.sdf_round_box(p.sub(carve.at3(0.115, 0.065, 0.03)), carve.at3(0.05, 0.04, 0.11), 0.025)
+        // head, helmet, goggle band, gaiter over the mouth and nose
+        let head = carve.sdf_sphere(p.sub(carve.at3(0.0, 1.585, 0.01)), 0.088)
+        let helmet = carve.sdf_ellipsoid(p.sub(carve.at3(0.0, 1.635, -0.008)), carve.at3(0.113, 0.103, 0.122))
+        let goggles = carve.sdf_cylinder(
+            p,
+            carve.at3(-0.115, 1.60, 0.105),
+            carve.at3(0.115, 1.60, 0.105),
+            0.034,
+        )
+        let gaiter = carve.sdf_ellipsoid(p.sub(carve.at3(0.0, 1.545, 0.03)), carve.at3(0.088, 0.062, 0.082))
+        let neck = limb(p, (0.0, 1.38, 0.0), (0.0, 1.52, 0.01), 0.062)
+        let whole = carve.sdf_smin_cubic(
+            carve.sdf_smin_cubic(torso, hips, 0.05),
+            carve.sdf_smin_cubic(
+                carve.sdf_smin_cubic(arms, legs, 0.04),
+                carve.sdf_smin_cubic(
+                    carve.sdf_smin_cubic(shoe_l, shoe_r, 0.02),
+                    carve.sdf_smin_cubic(
+                        carve.sdf_smin_cubic(head, helmet, 0.012),
+                        carve.sdf_smin_cubic(goggles, gaiter, 0.015),
+                        0.02,
+                    ),
+                    0.02,
+                ),
+                0.03,
+            ),
+            0.04,
+        )
+        carve.sdf_smin_cubic(whole, neck, 0.03) - 0.004
+    }
+
+    fn dist(f: Self, p: carve.V3) -> f32 {
+        // cloth grain and folds
+        let weave = carve.Noise { seed: 1 }.perlin3(p.x * 130.0, p.y * 130.0, p.z * 130.0).value
+        let folds = carve.layers(p.mul(9.0), 2u32, 5u32)
+        // the helmet's scratches and the denim's wear
+        let scratch = carve.cells(p.mul(46.0), 3u32)
+        let denim_wear = carve.layers(p.mul(24.0), 4u32, 6u32)
+        let high = if p.y > 1.56 {
+            0.0009 * scratch
+        } else if p.y < 0.95 {
+            0.0012 * denim_wear
+        } else {
+            0.0016 * folds
+        }
+        f.body(p) + 0.0007 * weave + high
+    }
+
+    fn paint(f: Self, at: carve.Place) -> carve.Paint {
+        let p = at.p
+        // large patches of lighter and darker tone, so no two sides are alike
+        let patch = carve.layers(p.mul(6.0), 5u32, 7u32)
+        let dirt = carve.held((1.0 - at.open) * 1.1 + 0.55 * carve.ramp(0.30, 0.0, p.y), 0.0, 0.8)
+        let rubbed = carve.held(at.edge * 0.55, 0.0, 0.45)
+        // the jacket: rust with worn shoulders and a dirty hem
+        let jacket = carve.blend(
+            carve.blend(RUST, RUST_DARK, carve.ramp(-0.35, 0.35, patch)),
+            RUST_LIGHT,
+            rubbed * 0.6,
+        )
+        // the jeans: worn at the knees, dirty at the feet
+        let knee = carve.ramp(0.10, 0.0, (p.y - 0.46).abs())
+        let pants = carve.blend(
+            carve.blend(DENIM, DENIM_WORN, knee * 0.5 + 0.2 * carve.ramp(-0.3, 0.3, patch)),
+            DIRT,
+            dirt * 0.7,
+        )
+        // the helmet: dark shell, scuffed pale on the edges
+        let shell = carve.blend(DARK, carve.V3.srgb(96u8, 100u8, 108u8), rubbed * 0.7)
+        // the gaiter and gloves: dark cloth
+        let cloth = carve.blend(CLOTH_DARK, carve.V3.srgb(84u8, 90u8, 80u8), 0.3 * carve.ramp(-0.3, 0.3, patch))
+        let shoe = carve.blend(SOLE, carve.V3.srgb(88u8, 80u8, 72u8), rubbed * 0.5)
+        // goggles: dark and reflective
+        let lens = carve.V3.srgb(24u8, 26u8, 30u8)
+        // choose by where on the body we stand: goggle band and gaiter first
+        // (they sit in front of the helmet), then helmet, gloves, shoes,
+        // jeans, and the jacket over torso and sleeves
+        let goggle_band = p.z > 0.075 && p.y > 1.562 && p.y < 1.638 && p.x.abs() < 0.125
+        let gaiter = p.y > 1.47 && p.y < 1.607 && p.z > 0.015 && p.x.abs() < 0.105
+        let glove = p.y > 0.80 && p.y < 0.97 && p.x.abs() > 0.185
+        let color = if goggle_band {
+            lens
+        } else if gaiter {
+            cloth
+        } else if p.y > 1.545 {
+            shell
+        } else if glove {
+            cloth
+        } else if p.y < 0.13 {
+            shoe
+        } else if p.y < 0.98 {
+            pants
+        } else {
+            jacket
+        }
+        let rough = if goggle_band {
+            0.18
+        } else if p.y > 1.545 {
+            0.38
+        } else if p.y < 0.98 {
+            0.82
+        } else {
+            0.78
+        }
+        let metal = if goggle_band { 0.35 } else { 0.0 }
+        carve.Paint { color, rough, metal }
+    }
+
+    fn grain(f: Self) -> f32 {
+        0.016
+    }
+
+    /// The skeleton: a rider standing ready, elbows a little bent, feet apart on the board.
+    fn figure(f: Self) -> Option<carve.Figure> {
+        .Some(carve.Figure {
+            lines: [
+                carve.Line { name: "back", does: .Back, points: [(0.0, 0.92, 0.0), (0.0, 1.08, 0.0), (0.0, 1.28, 0.0)], thick: 0.13 },
+                carve.Line { name: "neck", does: .Neck, points: [(0.0, 1.38, 0.0), (0.0, 1.48, 0.01), (0.0, 1.57, 0.01)], thick: 0.07 },
+                carve.Line { name: "arm", does: .Arm, points: [(0.19, 1.42, 0.0), (0.235, 1.14, -0.02), (0.255, 0.90, 0.02), (0.258, 0.85, 0.03)], thick: 0.05, both: true },
+                carve.Line { name: "leg", does: .Leg, points: [(0.105, 0.92, 0.0), (0.115, 0.50, 0.02), (0.115, 0.09, -0.02), (0.115, 0.035, 0.09)], thick: 0.06, both: true },
+            ],
+            moves: [.Rest("Idle")],
+        })
+    }
+}

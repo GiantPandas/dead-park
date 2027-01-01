@@ -5,8 +5,12 @@ Dead Park was made by Raver, with Hermes as the coding hand. Every line of game 
 every play and all the art direction are original, written in Blood for this project.
 
 ## What is by others
-Nothing. The `assets/` folder is empty: every sound is synthesised by the engine from the
-recipes in `game/`, and every model is plain shapes drawn in code.
+Nothing. Every sound is synthesised by the engine from the recipes in `game/`. The
+models are original sculpts made in Blood and baked by the engine's own carve tool —
+none are brought in from elsewhere.
+
+## Assets
+- assets/skater.glb: Raver with Hermes (original sculpt in Blood, baked by ORC BLOOD), MIT License or Apache License 2.0
 
 ## What it began from
 The `arena` starter of the ORC BLOOD engine. Its plays, music and models were removed and
