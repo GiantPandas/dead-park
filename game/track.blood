@@ -1,0 +1,229 @@
+/// The park, laid out from the seed: one park per run, the same park every time for that seed.
+/// The solids are what the walkers, the rays and the ways see; the feats are what the picture
+/// draws around them. Everything here is decided by about() and begins() and never changes.
+namespace game
+
+const PARK_WIDE: f32 = 56.0
+const PARK_DEEP: f32 = 40.0
+const WALL_HIGH: f32 = 3.0
+
+/// What the picture draws: 0 quarter pipe, 1 bank, 2 rail, 3 ledge, 4 stair, 5 snake,
+/// 6 bench, 7 can, 8 line, 9 lamp, 10 gate, 11 tower.
+const K_QP: u32 = 0
+const K_BANK: u32 = 1
+const K_RAIL: u32 = 2
+const K_LEDGE: u32 = 3
+const K_STAIR: u32 = 4
+const K_SNAKE: u32 = 5
+const K_BENCH: u32 = 6
+const K_CAN: u32 = 7
+const K_LINE: u32 = 8
+const K_LAMP: u32 = 9
+const K_GATE: u32 = 10
+const K_TOWER: u32 = 11
+
+@derive(Copy)
+struct Feat {
+    kind: u32
+    at: kit.Vec3
+    yaw: f32
+    size: kit.Vec3
+    /// Which solid of the level this feat is drawn from; 0 for the painted-ones.
+    solid: u32
+}
+
+struct Park {
+    solids: Vec<kit.Solid>
+    feats: Vec<Feat>
+    gates: [kit.Vec3; 4]
+}
+
+/// A spot far enough from the middle and from what is already placed.
+fn spot(mut r: std.rand.Rng, taken: Vec<kit.Vec3>, clear: f32, wide: f32, deep: f32) -> Option<kit.Vec3> {
+    for n in 0..60u32 {
+        let x = r.range_f32(-wide, wide)
+        let z = r.range_f32(-deep, deep)
+        let at = kit.vec3(x, 0.0, z)
+        if x * x + z * z < 64.0 {
+            continue
+        }
+        let ok = true
+        for t in taken {
+            if at.minus(t).level().length() < clear {
+                ok = false
+            }
+        }
+        if ok {
+            return .Some(at)
+        }
+    }
+    .None
+}
+
+fn park(seed: u64) -> Park {
+    let r = kit.dice(seed, "park")
+    let solids = kit.room(PARK_WIDE, PARK_DEEP, WALL_HIGH, 0.3)
+    let feats: Vec<Feat> = []
+    let taken: Vec<kit.Vec3> = []
+    let gates: [kit.Vec3; 4] = [
+        kit.vec3(0.0, 0.0, -PARK_DEEP / 2.0 + 1.0),
+        kit.vec3(0.0, 0.0, PARK_DEEP / 2.0 - 1.0),
+        kit.vec3(-PARK_WIDE / 2.0 + 1.0, 0.0, 0.0),
+        kit.vec3(PARK_WIDE / 2.0 - 1.0, 0.0, 0.0),
+    ]
+    for g in gates {
+        feats.push(Feat { kind: K_GATE, at: g, yaw: 0.0, size: kit.vec3(3.6, 2.7, 0.4), solid: 0 })
+        taken.push(g)
+    }
+    // Quarter pipes hugging two walls, chosen from the seeded anchors.
+    let anchors: [kit.Vec3; 8] = [
+        kit.vec3(-16.0, 0.0, -PARK_DEEP / 2.0 + 0.4),
+        kit.vec3(16.0, 0.0, -PARK_DEEP / 2.0 + 0.4),
+        kit.vec3(-16.0, 0.0, PARK_DEEP / 2.0 - 0.4),
+        kit.vec3(16.0, 0.0, PARK_DEEP / 2.0 - 0.4),
+        kit.vec3(-PARK_WIDE / 2.0 + 0.4, 0.0, -9.0),
+        kit.vec3(-PARK_WIDE / 2.0 + 0.4, 0.0, 9.0),
+        kit.vec3(PARK_WIDE / 2.0 - 0.4, 0.0, -9.0),
+        kit.vec3(PARK_WIDE / 2.0 - 0.4, 0.0, 9.0),
+    ]
+    for a in anchors {
+        taken.push(a)
+    }
+    for c in [kit.vec3(-24.0, 0.0, -16.0), kit.vec3(24.0, 0.0, -16.0), kit.vec3(-24.0, 0.0, 16.0), kit.vec3(24.0, 0.0, 16.0)] {
+        taken.push(c)
+    }
+    let chosen: [u64; 2] = [99, 99]
+    for n in 0..2u32 {
+        let pick = r.below(8)
+        if pick != chosen[0] {
+            chosen[n] = pick
+        } else {
+            chosen[n] = (pick + 1) % 8
+        }
+    }
+    for n in 0..2u32 {
+        let a = anchors[chosen[n].to_u32()]
+        let to_wall = a.minus(kit.vec3(0.0, 0.0, 0.0)).level().unit()
+        let from = a.plus(to_wall.times(-3.0))
+        let top = a.plus(to_wall.times(0.15))
+        let s = kit.ramp(kit.vec3(from.x, 0.0, from.z), kit.vec3(top.x, 1.35, top.z), 4.5, 0.25)
+        let idx = solids.len().to_u32()
+        solids.push(s)
+        feats.push(Feat { kind: K_QP, at: a, yaw: 0.0, size: kit.vec3(4.5, 1.35, 3.0), solid: idx })
+    }
+    // Free-standing hips: two slopes back to back.
+    for n in 0..2u32 {
+        let maybe = spot(mut r, taken, 11.0, PARK_WIDE / 2.0 - 6.0, PARK_DEEP / 2.0 - 6.0)
+        if maybe is .Some(at) {
+            taken.push(at)
+            let yaw = r.range_f32(0.0, std.f32.PI)
+            let along = kit.vec3(yaw.cos(), 0.0, yaw.sin())
+            let s1 = kit.ramp(at.plus(along.times(-2.4)), kit.vec3(at.x, 1.25, at.z), 3.6, 0.22)
+            let s2 = kit.ramp(at.plus(along.times(2.4)), kit.vec3(at.x, 1.25, at.z), 3.6, 0.22)
+            let i1 = solids.len().to_u32()
+            solids.push(s1)
+            solids.push(s2)
+            feats.push(Feat { kind: K_BANK, at: at, yaw: yaw, size: kit.vec3(4.8, 1.25, 3.6), solid: i1 })
+            feats.push(Feat { kind: K_BANK, at: at, yaw: yaw, size: kit.vec3(4.8, 1.25, 3.6), solid: i1 + 1 })
+        }
+    }
+    // Grind rails, axis aligned.
+    for n in 0..2u32 {
+        let maybe = spot(mut r, taken, 9.0, PARK_WIDE / 2.0 - 7.0, PARK_DEEP / 2.0 - 7.0)
+        if maybe is .Some(at) {
+            taken.push(at)
+            let long_z = r.unit_f32() < 0.5
+            let size = if long_z { kit.vec3(0.16, 0.16, 3.4) } else { kit.vec3(3.4, 0.16, 0.16) }
+            let mid = kit.vec3(at.x, 0.62, at.z)
+            let idx = solids.len().to_u32()
+            solids.push(kit.block(mid, size))
+            feats.push(Feat { kind: K_RAIL, at: mid, yaw: 0.0, size: size, solid: idx })
+        }
+    }
+    // Hubba ledges.
+    for n in 0..1u32 {
+        let maybe = spot(mut r, taken, 10.0, PARK_WIDE / 2.0 - 7.0, PARK_DEEP / 2.0 - 7.0)
+        if maybe is .Some(at) {
+            taken.push(at)
+            let long_z = r.unit_f32() < 0.5
+            let size = if long_z { kit.vec3(1.2, 0.7, 3.8) } else { kit.vec3(3.8, 0.7, 1.2) }
+            let mid = kit.vec3(at.x, 0.35, at.z)
+            let idx = solids.len().to_u32()
+            solids.push(kit.block(mid, size))
+            feats.push(Feat { kind: K_LEDGE, at: mid, yaw: 0.0, size: size, solid: idx })
+        }
+    }
+    // A stair set with a rail beside it.
+    let maybe = spot(mut r, taken, 12.0, PARK_WIDE / 2.0 - 9.0, PARK_DEEP / 2.0 - 9.0)
+    if maybe is .Some(at) {
+            taken.push(at)
+        for k in 0..4u32 {
+            let h = 0.19 * (k + 1).to_f32()
+            let mid = at.plus(kit.vec3(0.0, h / 2.0, (k.to_f32() - 1.5) * 0.5))
+            let idx = solids.len().to_u32()
+            solids.push(kit.block(mid, kit.vec3(2.2, h, 0.5)))
+            feats.push(Feat { kind: K_STAIR, at: mid, yaw: 0.0, size: kit.vec3(2.2, h, 0.5), solid: idx })
+        }
+    }
+    // A snake run: three one-way rollers in a row.
+    let maybe = spot(mut r, taken, 12.0, PARK_WIDE / 2.0 - 8.0, PARK_DEEP / 2.0 - 8.0)
+    if maybe is .Some(at) {
+            taken.push(at)
+        let yaw = r.range_f32(0.0, std.f32.PI)
+        let along = kit.vec3(yaw.cos(), 0.0, yaw.sin())
+        for k in 0..3u32 {
+            let base = at.plus(along.times(k.to_f32() * 4.2 - 4.2))
+            let s = kit.ramp(base.plus(along.times(-1.6)), base.plus(along.times(1.6)).plus(kit.UP.times(0.6)), 2.6, 0.18)
+            let idx = solids.len().to_u32()
+            solids.push(s)
+            feats.push(Feat { kind: K_SNAKE, at: base, yaw: yaw, size: kit.vec3(3.2, 0.6, 2.6), solid: idx })
+        }
+    }
+    // Benches to skate around and shoot behind.
+    for n in 0..1u32 {
+        let maybe = spot(mut r, taken, 8.0, PARK_WIDE / 2.0 - 6.0, PARK_DEEP / 2.0 - 6.0)
+        if maybe is .Some(at) {
+            taken.push(at)
+            let mid = kit.vec3(at.x, 0.25, at.z)
+            let idx = solids.len().to_u32()
+            solids.push(kit.block(mid, kit.vec3(1.9, 0.5, 0.6)))
+            feats.push(Feat { kind: K_BENCH, at: mid, yaw: 0.0, size: kit.vec3(1.9, 0.5, 0.6), solid: idx })
+        }
+    }
+    // Painted lines and cans, for the picture only.
+    for n in 0..5u32 {
+        let maybe = spot(mut r, taken, 5.0, PARK_WIDE / 2.0 - 5.0, PARK_DEEP / 2.0 - 5.0)
+        if maybe is .Some(at) {
+            taken.push(at)
+            let yaw = r.range_f32(0.0, std.f32.PI)
+            let long = r.range_f32(2.5, 6.0)
+            feats.push(Feat { kind: K_LINE, at: at, yaw: yaw, size: kit.vec3(long, 0.02, 0.14), solid: 0 })
+        }
+    }
+    for n in 0..3u32 {
+        let maybe = spot(mut r, taken, 4.0, PARK_WIDE / 2.0 - 5.0, PARK_DEEP / 2.0 - 5.0)
+        if maybe is .Some(at) {
+            taken.push(at)
+            feats.push(Feat { kind: K_CAN, at: at, yaw: 0.0, size: kit.vec3(0.56, 0.9, 0.56), solid: 0 })
+        }
+    }
+    // Floodlights in the corners, and towers beyond the fence to end the view.
+    let corners: [kit.Vec3; 4] = [
+        kit.vec3(-24.0, 0.0, -16.0),
+        kit.vec3(24.0, 0.0, -16.0),
+        kit.vec3(-24.0, 0.0, 16.0),
+        kit.vec3(24.0, 0.0, 16.0),
+    ]
+    for c in corners {
+        feats.push(Feat { kind: K_LAMP, at: c, yaw: 0.0, size: kit.vec3(0.2, 5.6, 0.2), solid: 0 })
+    }
+    for n in 0..9u32 {
+        let a = r.range_f32(0.0, std.f32.TAU)
+        let dist = r.range_f32(42.0, 78.0)
+        let at = kit.vec3(dist * a.cos(), 0.0, dist * a.sin())
+        let wide = r.range_f32(6.0, 16.0)
+        let high = r.range_f32(9.0, 26.0)
+        feats.push(Feat { kind: K_TOWER, at: at, yaw: a, size: kit.vec3(wide, high, wide), solid: 0 })
+    }
+    Park { solids, feats, gates }
+}

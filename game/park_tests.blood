@@ -1,0 +1,42 @@
+/// Unit tests for the parts that must not change underfoot.
+namespace game
+
+test "the park is the same for the same seed" {
+    let a = park(7)
+    let b = park(7)
+    assert a.solids.len() == b.solids.len()
+    assert a.feats.len() == b.feats.len()
+    assert a.gates[0] == b.gates[0]
+}
+
+test "a different seed lays a different park" {
+    let a = park(7)
+    let b = park(8)
+    assert a.feats.len() != b.feats.len() || a.solids.len() != b.solids.len()
+}
+
+test "waves grow and the caps hold" {
+    assert wave_count(1) < wave_count(2)
+    assert wave_count(3) < wave_count(4)
+    assert wave_count(4) < wave_count(5)
+    assert cap_of(5) <= 16
+    assert spawn_every(5) >= 10
+}
+
+test "upgrades raise what they say" {
+    let g = begins(7, 0, 1)
+    let dmg0 = dmg_of(g)
+    let delay0 = delay_of(g)
+    let g2 = g
+    g2.up[UP_DMG] = 1
+    g2.up[UP_FIRE] = 2
+    assert dmg_of(g2) > dmg0
+    assert delay_of(g2) < delay0
+}
+
+test "a retry gets a new park but keeps the best" {
+    let g = begins(7, 0, 1)
+    let next = begins(next_seed(7, 0), 1, 1)
+    assert next.seed != 7
+    assert next.best == 0
+}

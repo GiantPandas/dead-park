@@ -1,0 +1,10 @@
+# Skate hard into every corner for fifteen seconds: the fence holds.
+seed 7
+tap begin
+hold ahead+right 450
+hold ahead+left 450
+hold back+right 300
+expect hero.x > -27.9
+expect hero.x < 27.9
+expect hero.z > -19.9
+expect hero.z < 19.9

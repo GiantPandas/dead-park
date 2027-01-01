@@ -1,0 +1,6 @@
+# Stands at the drop-in and lets the first wave do what the first wave does.
+seed 7
+tap begin
+until state = lost within 90s
+expect state = lost
+expect wave = 1

@@ -1,0 +1,87 @@
+/// What only the picture needs: a clock, the skater's pose from step to step, and the marks
+/// that flash for a moment. The rules never read any of this.
+namespace game
+
+fn between(a: f32, b: f32, k: f32) -> f32 {
+    a + (b - a) * k
+}
+
+@derive(Copy)
+struct Pose {
+    at: kit.Vec3
+    yaw: f32
+    spin: f32
+    air: f32
+    bank: f32
+}
+
+struct Stage {
+    clock: u32 = 1000
+    began: u32 = 0
+    ended: u32 = 0
+    wave_at: u32 = 0
+    trick: str = ""
+    trick_value: u64 = 0
+    trick_at: u32 = 0
+    hurt_at: u32 = 0
+    hurt_from: kit.Vec3 = kit.Vec3 {}
+    shot_at: u32 = 0
+    shot_from: kit.Vec3 = kit.Vec3 {}
+    shot_to: kit.Vec3 = kit.Vec3 {}
+    hit_at: kit.Vec3 = kit.Vec3 {}
+    kill_at: kit.Vec3 = kit.Vec3 {}
+    kill_pitch: f32 = 1.0
+    was: Pose = Pose { at: kit.vec3(0.0, 0.0, 0.0), yaw: 0.0, spin: 0.0, air: 0.0, bank: 0.0 }
+    now: Pose = Pose { at: kit.vec3(0.0, 0.0, 0.0), yaw: 0.0, spin: 0.0, air: 0.0, bank: 0.0 }
+}
+
+fn Stage.new(at: kit.Vec3) -> Stage {
+    let pose = Pose { at, yaw: 0.0, spin: 0.0, air: 0.0, bank: 0.0 }
+    Stage { clock: 1000, was: pose, now: pose }
+}
+
+/// Steps since a mark, for the picture's ages.
+fn Stage.since(s: Stage, c: u32) -> u32 {
+    if s.clock > c {
+        s.clock - c
+    } else {
+        0
+    }
+}
+
+/// Seconds since a mark, with the frame's fraction in.
+fn Stage.age(s: Stage, c: u32, k: f32) -> f32 {
+    (s.since(c).to_f32() + k) * kit.STEP
+}
+
+/// Keep the clock running across a restart, so effects and sounds stay in step.
+fn Stage.taken_over(mut s: Stage, other: Stage) {
+    s.clock = other.clock
+}
+
+/// What only the picture keeps between steps: the pose the skater is drawn in.
+fn look(mut g: Play) {
+    g.show.clock += 1
+    let old = g.show.now
+    let v = g.hero.steer.velocity.level()
+    let speed = v.length()
+    let grounded = g.hero.on_ground()
+    let now = old
+    now.at = g.hero.at
+    if speed > 0.4 {
+        let want = kit.yaw_of(v)
+        now.yaw = kit.turn_towards(old.yaw, want, if grounded { 0.3 } else { 0.06 })
+        let turn = kit.turn_between(now.yaw, want)
+        let lean = (turn * 0.3 * (speed / 8.0).min(1.0)).clamp(-0.25, 0.25)
+        now.bank += (lean - old.bank) * 0.15
+    }
+    // The board snaps back to straight when a trick lands.
+    if g.spin == 0.0 && old.spin.abs() > 1.0 {
+        now.spin = 0.0
+    } else {
+        now.spin = g.spin
+    }
+    now.air += ((if grounded { 0.0 } else { 1.0 }) - old.air) * (if grounded { 0.5 } else { 0.3 })
+    g.show.was = old
+    g.show.now = now
+}

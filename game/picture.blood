@@ -1,0 +1,132 @@
+/// The scene: golden hour over municipal concrete, the park, the dead, the skater, and the
+/// marks of the fight. The rules never read it.
+namespace game
+
+const CONCRETE: u32 = 0x9A968C
+const WALL: u32 = 0x7E7B72
+const METAL: u32 = 0x8A8F98
+const PAINT: u32 = 0xCFC8B4
+const BLOOD_DARK: u32 = 0x5E1414
+
+fn scene(mut p: kit.Picture, g: Play) {
+    // late sun over the city, long shadows, warm dust in the air
+    p.sun = kit.vec3(-0.55, 0.42, 0.35)
+    p.sun_color = kit.rgb(0xFFD9A0)
+    p.sky = kit.rgb(0x3E669C)
+    p.horizon = kit.rgb(0xD9C4AC)
+    p.shade = 0.45
+    p.haze = 240.0
+    p.clouds = 0.3
+    p.exposure = 1.2
+    park_draw(mut p, g)
+    horde_draw(mut p, g)
+    skater(mut p, g)
+    effects(mut p, g)
+    hud(mut p.words, g)
+}
+
+fn concrete_of(kind: u32) -> kit.Color {
+    if kind == K_QP {
+        kit.rgb(0x8E8A80)
+    } else if kind == K_BANK {
+        kit.rgb(0x94908A)
+    } else if kind == K_STAIR {
+        kit.rgb(0x888478)
+    } else {
+        kit.rgb(CONCRETE)
+    }
+}
+
+fn park_draw(mut p: kit.Picture, g: Play) {
+    // the room: floor first, then the four walls
+    let floor = kit.rgb(CONCRETE)
+    let wall = kit.rgb(WALL)
+    for i in 0..g.level.len() {
+        if i < 5 {
+            p.solid(g.level[i], if i == 0 { floor } else { wall })
+        }
+    }
+    // everything the seed placed
+    for f in g.park.feats {
+        if f.kind == K_QP || f.kind == K_BANK || f.kind == K_SNAKE || f.kind == K_STAIR || f.kind == K_BENCH {
+            p.solid(g.level[f.solid], concrete_of(f.kind))
+        } else if f.kind == K_LEDGE {
+            p.solid(g.level[f.solid], kit.rgb(0x8C887E))
+            let edge = f.at.plus(kit.UP.times(f.size.y / 2.0 + 0.012))
+            p.add(kit.Thing { shape: .Box, at: edge, size: kit.vec3(f.size.x * 0.96, 0.02, f.size.z * 0.96), color: kit.rgb(PAINT), casts: false })
+        } else if f.kind == K_RAIL {
+            p.add(kit.Thing { shape: .Box, at: f.at, size: f.size, color: kit.rgb(METAL), metal: 0.8, rough: 0.35 })
+            let along_z = f.size.z > f.size.x
+            for side in [-1.4f32, 1.4] {
+                let post_at = f.at.plus(kit.UP.times(-0.31)).plus(if along_z { kit.vec3(0.0, 0.0, side) } else { kit.vec3(side, 0.0, 0.0) })
+                p.add(kit.Thing { shape: .Box, at: post_at, size: kit.vec3(0.09, 0.62, 0.09), color: kit.rgb(0x4A4E56), metal: 0.6 })
+            }
+        } else if f.kind == K_CAN {
+            p.add(kit.Thing { shape: .Box, at: f.at.plus(kit.UP.times(0.45)), size: kit.vec3(0.5, 0.9, 0.5), color: kit.rgb(0x4E6A52), metal: 0.5, rough: 0.5 })
+            p.add(kit.Thing { shape: .Box, at: f.at.plus(kit.UP.times(0.92)), size: kit.vec3(0.56, 0.06, 0.56), color: kit.rgb(0x3E5644), metal: 0.5 })
+        } else if f.kind == K_LINE {
+            let line_at = f.at.plus(kit.UP.times(0.012))
+            p.add(kit.Thing { shape: .Box, at: line_at, turn: about_y(f.yaw), size: f.size, color: kit.rgb(PAINT).faded(0.55), casts: false })
+        } else if f.kind == K_LAMP {
+            p.add(kit.Thing { shape: .Box, at: f.at.plus(kit.UP.times(2.8)), size: kit.vec3(0.18, 5.6, 0.18), color: kit.rgb(0x33363C), metal: 0.5 })
+            p.add(kit.Thing { shape: .Box, at: f.at.plus(kit.UP.times(5.5)), size: kit.vec3(0.7, 0.24, 0.45), color: kit.rgb(0x22242A), glow: 1.6 })
+            p.lamp(f.at.plus(kit.UP.times(5.3)), kit.rgb(0xFFC46A), 17.0, 1.0)
+        } else if f.kind == K_GATE {
+            // a dark gap in the fence, posts and a red light over it
+            let inward = f.at.level().unit().times(-1.0)
+            let gap = f.at.plus(kit.UP.times(1.35)).plus(inward.times(0.05))
+            p.add(kit.Thing { shape: .Box, at: gap, size: kit.vec3(3.4, 2.7, 0.3), color: kit.rgb(0x101216) })
+            for side in [-1.8f32, 1.8] {
+                let post_at = f.at.plus(kit.UP.times(1.5)).plus(if f.at.x != 0.0 { kit.vec3(0.0, 0.0, side) } else { kit.vec3(side, 0.0, 0.0) })
+                p.add(kit.Thing { shape: .Box, at: post_at, size: kit.vec3(0.22, 3.0, 0.22), color: kit.rgb(0x2A2D33) })
+            }
+            p.add(kit.Thing { shape: .Box, at: f.at.plus(kit.UP.times(2.85)), size: kit.vec3(0.5, 0.12, 0.12), color: kit.rgb(0xC03028), glow: 2.0 })
+            p.lamp(f.at.plus(kit.UP.times(2.7)), kit.rgb(0xE04030), 9.0, 0.5)
+        } else if f.kind == K_TOWER {
+            let tower_at = f.at.plus(kit.UP.times(f.size.y / 2.0))
+            p.add(kit.Thing { shape: .Box, at: tower_at, turn: about_y(f.yaw), size: f.size, color: kit.rgb(0x2A3038), casts: false })
+        }
+    }
+    // dust in the low sun
+    p.motes(g.seed, "dust", kit.vec3(0.0, 2.0, 0.0), kit.vec3(52.0, 5.0, 36.0), 46, kit.rgb(0xFFE9C0), 0.6)
+}
+
+fn effects(mut p: kit.Picture, g: Play) {
+    let k = p.between
+    // tracers and muzzle flash, for a few frames
+    let shot_age = g.show.age(g.show.shot_at, k)
+    if shot_age < 0.09 {
+        let fade = 1.0 - shot_age / 0.09
+        // A short stub by the muzzle: a tracer running all the way to the mark reads as
+        // a stray line when it is fired away from the camera.
+        let d = g.show.shot_to.minus(g.show.shot_from)
+        let stub = g.show.shot_from.plus(d.unit_or(kit.AHEAD).times(5.0f32.min(d.length())))
+        p.sprite(kit.Sprite { look: .Spark, at: g.show.shot_from, tail: stub, size: 0.06, color: kit.rgb(0xFFE9B0), bright: 5.0, fade })
+        p.sprite(kit.Sprite { look: .Spark, at: g.show.shot_from, tail: g.show.shot_from, size: 0.34 * fade, color: kit.rgb(0xFFD080), bright: 7.0 })
+        p.lamp(g.show.shot_from, kit.rgb(0xFFC878), 7.0, 2.5)
+    }
+    // blood puffs where rounds hit, sparks where they miss
+    for m in g.marks {
+        let age = g.show.age(m.at_clock, k)
+        if m.kind == 0 && age < 0.3 {
+            let grow = 0.12 + age * 1.6
+            p.sprite(kit.Sprite { look: .Dust, at: m.at, tail: m.at, size: grow, color: kit.rgb(0x7E1616), bright: 0.8, fade: 1.0 - age / 0.3 })
+        } else if m.kind == 1 && age < 0.22 {
+            p.sprite(kit.Sprite { look: .Spark, at: m.at, tail: m.at, size: 0.09 * (1.0 - age / 0.22), color: kit.rgb(0xFFC860), bright: 4.0 })
+        }
+    }
+    // blood on the concrete, fading out
+    for s in g.splats {
+        let age = g.show.age(s.at_clock, k)
+        if age < 26.0 {
+            let fade = (1.0 - age / 26.0).max(0.0)
+            p.decal(kit.Decal { at: s.at.plus(kit.UP.times(0.015)), kind: .Splat, size: kit.vec3(0.85, 0.3, 0.85), color: kit.rgb(BLOOD_DARK), fade, seed: s.seed })
+        }
+    }
+    // hurt: the screen closes in red for a moment
+    let hurt = g.show.age(g.show.hurt_at, k)
+    if hurt < 0.45 {
+        let x = 1.0 - hurt / 0.45
+        p.filter = .Some(kit.ScreenFilter { vignette: 0.85 * x, vignette_color: kit.rgb(0x8E1616), desaturate: 0.35 * x })
+    }
+}

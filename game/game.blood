@@ -1,0 +1,933 @@
+/// Dead Park. A municipal skate park at golden hour, overrun by the dead. Skate it, shoot the
+/// horde, chain tricks for the multiplier. Five waves, one upgrade between each; die and the
+/// shift starts over on a fresh park.
+///
+/// The rules are here. track.blood lays the park from the seed, show.blood keeps what only the
+/// picture needs, runner.blood draws the skater, horde.blood the dead, picture.blood the scene,
+/// hud.blood the words. The sound is asked for in step() and play(), because helpers hand back
+/// what happened and the rules decide what is heard.
+namespace game
+
+const LEFT: u32 = 0
+const RIGHT: u32 = 1
+const AHEAD: u32 = 2
+const BACK: u32 = 3
+const JUMP: u32 = 4
+const FIRE: u32 = 5
+const GRAB: u32 = 6
+const RESTART: u32 = 7
+const BEGIN: u32 = 8
+const PICK1: u32 = 9
+const PICK2: u32 = 10
+const PICK3: u32 = 11
+
+/// The dead come in five waves; clear them all and the shift is over.
+const WAVES: u32 = 5
+/// What kind of dead: 0 shambler, 1 runner, 2 brute.
+const SHAM: u32 = 0
+const RUNNER: u32 = 1
+const BRUTE: u32 = 2
+
+/// Upgrades: ids are places in `up`, the order the cards are offered in.
+const UP_DMG: u32 = 0
+const UP_FIRE: u32 = 1
+const UP_SPEED: u32 = 2
+const UP_JUMP: u32 = 3
+const UP_GRIT: u32 = 4
+const UP_SPREAD: u32 = 5
+const UP_PIERCE: u32 = 6
+const UP_LEECH: u32 = 7
+const UP_COMBO: u32 = 8
+const UPS: u32 = 9
+
+/// Sounds, in the order about() declares them: three recipes, then four tuned tones.
+const S_SHOT: u32 = 0
+const S_GROAN: u32 = 1
+const S_ROLL: u32 = 2
+const S_HURT: u32 = 3
+const S_DIE: u32 = 4
+const S_PICK: u32 = 5
+const S_WAVE: u32 = 6
+
+fn up_max(id: u32) -> u32 {
+    if id == UP_JUMP || id == UP_COMBO {
+        2
+    } else {
+        3
+    }
+}
+
+fn up_name(id: u32) -> str {
+    if id == UP_DMG {
+        "HOLLOW POINTS"
+    } else if id == UP_FIRE {
+        "QUICK HANDS"
+    } else if id == UP_SPEED {
+        "FRESH GRIP"
+    } else if id == UP_JUMP {
+        "KNEE WAVES"
+    } else if id == UP_GRIT {
+        "GRIT"
+    } else if id == UP_SPREAD {
+        "SPREADFIRE"
+    } else if id == UP_PIERCE {
+        "PIERCER"
+    } else if id == UP_LEECH {
+        "VULTURE"
+    } else {
+        "COMBO KING"
+    }
+}
+
+fn up_text(id: u32) -> str {
+    if id == UP_DMG {
+        "Rounds hit harder"
+    } else if id == UP_FIRE {
+        "Faster cycling"
+    } else if id == UP_SPEED {
+        "Skate faster"
+    } else if id == UP_JUMP {
+        "Higher ollies"
+    } else if id == UP_GRIT {
+        "+25 health, healed now"
+    } else if id == UP_SPREAD {
+        "Extra pellets"
+    } else if id == UP_PIERCE {
+        "Punch through"
+    } else if id == UP_LEECH {
+        "Heal on kills"
+    } else {
+        "Combo feeds faster"
+    }
+}
+
+/// What the stats say right now, from the upgrades taken so far.
+fn dmg_of(g: Play) -> f32 {
+    34.0 * (1.0 + 0.3 * g.up[UP_DMG].to_f32())
+}
+
+fn delay_of(g: Play) -> u32 {
+    9 - 2 * g.up[UP_FIRE]
+}
+
+fn speed_of(g: Play) -> f32 {
+    8.2 * (1.0 + 0.12 * g.up[UP_SPEED].to_f32())
+}
+
+fn jump_of(g: Play) -> f32 {
+    1.15 * (1.0 + 0.18 * g.up[UP_JUMP].to_f32())
+}
+
+fn hp_max_of(g: Play) -> f32 {
+    100.0 + 25.0 * g.up[UP_GRIT].to_f32()
+}
+
+fn pierce_of(g: Play) -> u32 {
+    1 + g.up[UP_PIERCE]
+}
+
+fn pellets_of(g: Play) -> u32 {
+    1 + g.up[UP_SPREAD]
+}
+
+fn gain_of(g: Play) -> f32 {
+    1.0 + 0.5 * g.up[UP_COMBO].to_f32()
+}
+
+/// What the dead are made of, wave by wave.
+fn hp_of(kind: u32, wave: u32) -> f32 {
+    if kind == SHAM {
+        85.0 + 8.0 * wave.to_f32()
+    } else if kind == RUNNER {
+        55.0 + 5.0 * wave.to_f32()
+    } else {
+        360.0
+    }
+}
+
+fn espeed_of(kind: u32, wave: u32) -> f32 {
+    if kind == SHAM {
+        2.2 + 0.12 * wave.to_f32()
+    } else if kind == RUNNER {
+        4.2 + 0.18 * wave.to_f32()
+    } else {
+        1.7
+    }
+}
+
+fn edmg_of(kind: u32) -> f32 {
+    if kind == BRUTE {
+        20.0
+    } else if kind == RUNNER {
+        6.0
+    } else {
+        9.0
+    }
+}
+
+fn ecool_of(kind: u32) -> u32 {
+    if kind == BRUTE {
+        100
+    } else if kind == RUNNER {
+        48
+    } else {
+        66
+    }
+}
+
+fn escore_of(kind: u32) -> u64 {
+    if kind == BRUTE {
+        500
+    } else if kind == RUNNER {
+        140
+    } else {
+        100
+    }
+}
+
+fn wave_count(n: u32) -> u32 {
+    if n <= 1 {
+        7
+    } else if n == 2 {
+        10
+    } else if n == 3 {
+        14
+    } else if n == 4 {
+        17
+    } else {
+        21
+    }
+}
+
+fn spawn_every(n: u32) -> u32 {
+    let e = 26 - 3 * n
+    if e < 10 {
+        10
+    } else {
+        e
+    }
+}
+
+fn cap_of(n: u32) -> u32 {
+    let c = 11 + n
+    if c > 16 {
+        16
+    } else {
+        c
+    }
+}
+
+/// A wave's seed, so a retry is a different park but the same game.
+@overflow(wrap)
+fn next_seed(seed: u64, runs: u32) -> u64 {
+    seed * 6364136223846793005 + 1442695040888963407 + runs.to_u64()
+}
+
+@derive(Copy)
+struct Enemy {
+    w: kit.Walker
+    kind: u32
+    hp: f32
+    cool: u32
+    flash: u32
+}
+
+/// A little mark the picture draws for a moment: 0 blood, 1 spark on stone.
+@derive(Copy)
+struct Mark {
+    at: kit.Vec3
+    at_clock: u32
+    kind: u32
+}
+
+/// A blood splat waiting to be projected on the concrete.
+@derive(Copy)
+struct Splat {
+    at: kit.Vec3
+    seed: u32
+    at_clock: u32
+}
+
+/// What one trigger pull did, so the rules can ask for the right sound.
+@derive(Copy)
+struct Shot {
+    fired: bool
+    hits: u32
+    kills: u32
+    hit_at: kit.Vec3
+    kill_at: kit.Vec3
+    kill_pitch: f32
+    pitch: f32
+    brute: bool
+}
+
+/// What the horde did in one step.
+@derive(Copy)
+struct Bite {
+    dmg: f32
+    at: kit.Vec3
+    groan: bool
+    groan_at: kit.Vec3
+    groan_pitch: f32
+}
+
+pub struct Play {
+    seed: u64
+    runs: u32
+    detail: u32
+    begun: bool = false
+    state: kit.State = .Menu
+    hero: kit.Walker
+    eye: kit.Follow
+    ways: kit.Ways
+    level: Vec<kit.Solid>
+    park: Park
+    enemies: Vec<Enemy> = []
+    marks: Vec<Mark> = []
+    splats: Vec<Splat> = []
+    wave: u32 = 0
+    wave_ticks: u32 = 0
+    pick_ticks: u32 = 0
+    /// How many of this wave have not come out of the gates yet.
+    left: u32 = 0
+    spawned: u32 = 0
+    shots: u32 = 0
+    /// The upgrade choice: 0 means none open, otherwise the park is frozen.
+    pick: u32 = 0
+    cards: [u32; 3] = [0, 0, 0]
+    up: [u32; 9] = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+    hp: f32 = 100.0
+    score: u64 = 0
+    best: u64 = 0
+    kills: u32 = 0
+    mult: f32 = 1.0
+    mult_idle: u32 = 0
+    cool: u32 = 0
+    /// Trick state: spin accumulates in the air, in radians, sign is the way round.
+    spin: f32 = 0.0
+    grab_steps: u32 = 0
+    was_air: bool = false
+    hit: kit.Impact = kit.Impact.new()
+    show: Stage
+}
+
+fn begins(seed: u64, runs: u32, detail: u32) -> Play {
+    let p = park(seed)
+    let hero = kit.walker(kit.vec3(0.0, 0.0, 2.0))
+    hero.steer.speed = 8.2
+    hero.steer.grip = 24.0
+    hero.steer.air_grip = 6.0
+    hero.steer.jump_high = 1.15
+    let eye = kit.follow(hero.at, p.solids)
+    eye.away = 5.2
+    eye.above = 1.35
+    eye.lens = 55.0
+    eye.soft = 9.0
+    let ways = kit.ways(p.solids, 0.4)
+    ways.reach = 100.0
+    Play {
+        seed,
+        runs,
+        detail,
+        hero,
+        eye,
+        ways,
+        level: p.solids.clone(),
+        park: p,
+        show: Stage.new(hero.at),
+    }
+}
+
+impl kit.Game for Play {
+    fn about() -> kit.About {
+        kit.about("Dead Park")
+            .mouse(.Look)
+            .action("left", ["KeyA", "ArrowLeft"])
+            .action("right", ["KeyD", "ArrowRight"])
+            .action("ahead", ["KeyW", "ArrowUp"])
+            .action("back", ["KeyS", "ArrowDown"])
+            .action("jump", ["Space"])
+            .action("fire", ["Mouse0", "KeyJ"])
+            .action("grab", ["KeyE"])
+            .action("restart", ["KeyR"])
+            .action("begin", ["Enter", "Mouse0"])
+            .action("pick1", ["Digit1"])
+            .action("pick2", ["Digit2"])
+            .action("pick3", ["Digit3"])
+            .recipe("shot", kit.once(0.14)
+                .strike(kit.Strike { of: .Metal, hz: 1500.0, ring: 0.03, bright: 0.9, loud: 0.55 })
+                .air(kit.Air { hz: 2600.0, to: 260.0, down: 0.1, loud: 0.75 })
+                .strike(kit.Strike { of: .Wood, hz: 160.0, ring: 0.09, loud: 0.5 }))
+            .recipe("groan", kit.once(1.1)
+                .grains(kit.Grains { many: 26, over: 0.8, hz: 620.0, to: 340.0, long: 0.07, noise: 0.75, rise: 0.7, loud: 0.45 })
+                .hum(kit.Hum { hz: 130.0, rich: 0.5, loud: 0.06 }))
+            .recipe("roll", kit.loop_of(1.6)
+                .rush(kit.Rush { hz: 340.0, narrow: 0.5, loud: 0.4, wave: 2.0, far: 0.06, beat: 0.0, deep: 0.2 }))
+            .sound("hurt", kit.Tone { like: .Hit, pitch: 0.9, body: 0.6, rough: 0.85, room: 0.2 })
+            .sound("die", kit.Tone { like: .Break, pitch: 1.25, bright: 0.4, body: 0.7 })
+            .sound("pick", kit.Tone { like: .Click, pitch: 1.3, bright: 0.7 })
+            .sound("wave", kit.Tone { like: .Boost, pitch: 0.7, long: 1.6, room: 0.5, body: 0.8 })
+    }
+
+    fn meshes(_level: u32) -> Vec<kit.Mesh> {
+        []
+    }
+
+    fn decals() -> bool {
+        true
+    }
+
+    fn filters() -> bool {
+        true
+    }
+
+    fn state(g: Self) -> kit.State {
+        g.state
+    }
+
+    fn start(seed: u64, level: u32) -> Self {
+        begins(seed, 0, level)
+    }
+
+    fn step(mut g: Self, i: kit.Input, mut s: kit.Sound) {
+        let since = g.show.since(g.show.ended)
+        let on = i.pressed(JUMP) || i.pressed(BEGIN)
+        let retry = (g.state == .Lost || g.state == .Won) && since > 40 && on
+        if i.pressed(RESTART) || retry {
+            let next = begins(next_seed(g.seed, g.runs), g.runs + 1, g.detail)
+            next.begun = true
+            next.state = .Playing
+            next.best = g.best
+            next.show.taken_over(g.show)
+            begin_wave(mut next)
+            g = next
+            s.play(.Own(S_WAVE), kit.How { loud: 0.7 })
+            look(mut g)
+            heard(g, mut s)
+            return
+        }
+        let .Some(inp) = g.hit.step(i) else {
+            // The hit stops the action: everything stands still, the shake goes on.
+            g.hit.stood = true
+            heard(g, mut s)
+            return
+        };
+        g.hit.stood = false
+        if !g.begun {
+            if i.now.held != 0 {
+                g.begun = true
+                g.state = .Playing
+                g.show.began = g.show.clock
+                begin_wave(mut g)
+                s.play(.Own(S_WAVE), kit.How { loud: 0.7 })
+            }
+        } else if g.state == .Playing {
+            play(mut g, inp, mut s)
+        }
+        look(mut g)
+        heard(g, mut s)
+    }
+
+    fn draw(g: Self, mut p: kit.Picture) {
+        let t = (g.show.clock.to_f32() - 1.0 + p.between) * kit.STEP
+        p.time = t
+        let cam = if !g.begun {
+            // a slow orbit over the park, the skater standing in the middle
+            let a = 0.7 + t * 0.05
+            let from = kit.vec3(19.0 * a.sin(), 8.0 + 0.6 * (t * 0.2).sin(), 19.0 * a.cos())
+            kit.camera_beside(from, kit.vec3(0.0, 1.2, 0.0), 46.0, 0.3)
+        } else if g.state == .Won {
+            let feet = g.hero.at.level()
+            let a = (g.show.clock - g.show.ended).to_f32() * 0.006
+            kit.camera(feet.plus(kit.vec3(6.0 * a.sin(), 2.4, 6.0 * a.cos())), feet.plus(kit.UP.times(1.1)), 46.0)
+        } else if g.state == .Lost {
+            let feet = g.hero.at.level()
+            kit.camera(feet.plus(kit.vec3(0.0, 8.0, 9.0)), feet.plus(kit.UP.times(0.6)), 44.0)
+        } else {
+            g.eye.seen(p.between)
+        }
+        p.camera = g.hit.seen(cam, mut p)
+        scene(mut p, g)
+    }
+
+    fn numbers(g: Self, mut n: kit.Numbers) {
+        n.place("hero", g.hero.at)
+        n.count("wave", g.wave.to_i64())
+        n.count("score", g.score.to_i64())
+        n.count("enemies", (g.enemies.len() + g.left.to_u64()).to_i64())
+        n.count("hp", g.hp.to_i64())
+        n.count("kills", g.kills.to_i64())
+        n.number("mult", g.mult)
+        n.flag("begun", g.begun)
+        n.flag("picking", g.pick > 0)
+        n.flag("grounded", g.hero.on_ground())
+    }
+
+    fn auto(g: Self) -> Option<kit.Moves> {
+        if !g.begun {
+            return .Some(kit.Moves { held: kit.holding([BEGIN]) })
+        }
+        if g.state != .Playing {
+            return .Some(kit.Moves {})
+        }
+        if g.pick > 0 {
+            if g.pick_ticks < 150 {
+                return .Some(kit.Moves {})
+            }
+            let k = auto_card(g)
+            let act = if k == 0 { PICK1 } else if k == 1 { PICK2 } else { PICK3 }
+            return .Some(kit.Moves { held: kit.holding([act]) })
+        }
+        if g.enemies.len() == 0 {
+            return .Some(kit.Moves {})
+        }
+        // Face the nearest dead, keep a working distance, shoot when level.
+        let far: f32 = 1.0e9
+        let best_at = kit.vec3(0.0, 0.0, 0.0)
+        for k in 0..g.enemies.len() {
+            let d = g.enemies[k].w.at.minus(g.hero.at).level().length()
+            if d < far {
+                far = d
+                best_at = g.enemies[k].w.at
+            }
+        }
+        let want = kit.yaw_of(best_at.minus(g.hero.at).level())
+        let d = kit.turn_between(g.eye.yaw, want)
+        let turn = if d > 0.1 { 0.1 } else if d < -0.1 { -0.1 } else { d }
+        let held: u32 = 0
+        let speed = g.hero.steer.velocity.level().length()
+        if speed < 0.6 {
+            // against something: slide along it one way for three seconds, then the other,
+            // until free. Never both at once, or the slide cancels out and nobody escapes.
+            let side = if (g.wave_ticks / 180) % 2 == 0 { RIGHT } else { LEFT }
+            held |= kit.holding([side])
+        } else if far > 12.0 {
+            held |= kit.holding([AHEAD])
+        } else if far < 6.0 {
+            // back away in an arc, so a wall behind never pins us
+            held |= kit.holding([BACK, RIGHT])
+        } else {
+            // circle-strafe around the nearest one, keeping the distance while shooting
+            held |= kit.holding([RIGHT])
+        }
+        if d.abs() < 0.35 {
+            held |= kit.holding([FIRE])
+        }
+        .Some(kit.Moves { held, look_x: -turn })
+    }
+}
+
+/// The order the auto player would rather have its upgrades in.
+fn auto_card(g: Play) -> u32 {
+    let order: [u32; 9] = [UP_SPREAD, UP_DMG, UP_FIRE, UP_PIERCE, UP_GRIT, UP_SPEED, UP_JUMP, UP_LEECH, UP_COMBO]
+    for id in order {
+        for k in 0..3u32 {
+            if g.cards[k] == id {
+                return k
+            }
+        }
+    }
+    0
+}
+
+/// One step of the game proper, only while it is being played.
+fn play(mut g: Play, i: kit.Input, mut s: kit.Sound) {
+    // The eyes go on even while the park is frozen for a choice.
+    g.eye.step(g.hero.at, i.now.look_x, i.now.look_y, g.level)
+    if g.pick > 0 {
+        g.pick_ticks += 1
+        if i.pressed(PICK1) {
+            take(mut g, 0)
+            s.play(.Own(S_PICK), kit.How { loud: 0.8 })
+            s.play(.Own(S_WAVE), kit.How { loud: 0.7 })
+        } else if i.pressed(PICK2) {
+            take(mut g, 1)
+            s.play(.Own(S_PICK), kit.How { loud: 0.8 })
+            s.play(.Own(S_WAVE), kit.How { loud: 0.7 })
+        } else if i.pressed(PICK3) {
+            take(mut g, 2)
+            s.play(.Own(S_PICK), kit.How { loud: 0.8 })
+            s.play(.Own(S_WAVE), kit.How { loud: 0.7 })
+        }
+        return
+    }
+    g.wave_ticks += 1
+    // Skate: camera relative, loose grip so the board slides a little.
+    let stood = g.hero.on_ground()
+    let wish = kit.wish(i.axis(LEFT, RIGHT), i.axis(BACK, AHEAD), g.eye.yaw)
+    g.hero.steer.speed = speed_of(g)
+    g.hero.steer.jump_high = jump_of(g)
+    if i.pressed(JUMP) && stood {
+        s.play(.Jump, kit.How { loud: 0.5 })
+    }
+    g.hero.step(wish, i.pressed(JUMP), i.holds(JUMP), g.level)
+    let air = !g.hero.on_ground()
+    // Tricks: spin with A/D in the air, hold grab, land it for points.
+    if air {
+        g.spin += i.axis(LEFT, RIGHT) * 0.13
+        if i.holds(GRAB) {
+            g.grab_steps += 1
+        }
+    }
+    if g.was_air && !air {
+        land_trick(mut g)
+        s.play(.Land, kit.How { loud: 0.5 })
+    }
+    g.was_air = air
+    // The gun.
+    if g.cool > 0 {
+        g.cool -= 1
+    }
+    if i.holds(FIRE) && g.cool == 0 {
+        let shot = fire(mut g)
+        if shot.fired {
+            s.play(.Own(S_SHOT), kit.How { loud: 0.8, at: .Some(g.hero.at), reach: 90.0, pitch: shot.pitch })
+            if shot.hits > 0 {
+                s.play(.Hit, kit.How { loud: 0.35, at: .Some(shot.hit_at), reach: 30.0 })
+            }
+            if shot.kills > 0 {
+                s.play(.Own(S_DIE), kit.How { loud: 0.8, at: .Some(shot.kill_at), reach: 45.0, pitch: shot.kill_pitch })
+            }
+            if shot.brute {
+                g.hit.lands(0.8)
+            }
+        }
+    }
+    // The dead keep coming.
+    if g.left > 0 && g.wave_ticks % spawn_every(g.wave) == 0 && g.enemies.len() < cap_of(g.wave) {
+        let fresh = spawn(mut g)
+        if fresh is .Some(at) {
+            let gr = kit.dice(g.seed, "groan${g.spawned}")
+            s.play(.Own(S_GROAN), kit.How { loud: 0.6, at: .Some(at), reach: 45.0, pitch: 0.7 + gr.unit_f32() * 0.5 })
+        }
+    }
+    let bite = horde(mut g)
+    if bite.groan {
+        s.play(.Own(S_GROAN), kit.How { loud: 0.45, at: .Some(bite.groan_at), reach: 50.0, pitch: bite.groan_pitch })
+    }
+    if bite.dmg > 0.0 {
+        hurt_player(mut g, bite.dmg, bite.at)
+        let hr = kit.dice(g.seed, "hurt${g.show.clock}")
+        s.play(.Own(S_HURT), kit.How { loud: 0.9, pitch: 0.85 + hr.unit_f32() * 0.25 })
+    }
+    // The combo cools off when nothing happens for five seconds.
+    g.mult_idle += 1
+    if g.mult_idle > 300 && g.mult > 1.0 {
+        g.mult = (g.mult - 0.012).max(1.0)
+    }
+    // Clear the dead out, and see whether the wave is done.
+    let alive: Vec<Enemy> = []
+    for e in g.enemies {
+        if e.hp > 0.0 {
+            alive.push(e)
+        }
+    }
+    g.enemies = alive
+    if g.left == 0 && g.enemies.len() == 0 && g.state == .Playing {
+        if wave_done(mut g) {
+            s.play(.Own(S_WAVE), kit.How { loud: 0.7 })
+        }
+    }
+}
+
+fn begin_wave(mut g: Play) {
+    g.wave += 1
+    g.wave_ticks = 0
+    g.left = wave_count(g.wave)
+    g.spawned = 0
+    g.show.wave_at = g.show.clock
+}
+
+/// The wave is clear: the shift ends, a choice opens, or the next wave starts.
+/// True when a new wave is already on its way.
+fn wave_done(mut g: Play) -> bool {
+    if g.wave >= WAVES {
+        ends(mut g, .Won)
+        return false
+    }
+    let pool: [u32; 9] = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+    let plen: u32 = 0
+    for id in 0..UPS {
+        if g.up[id] < up_max(id) {
+            pool[plen] = id
+            plen += 1
+        }
+    }
+    if plen == 0 {
+        begin_wave(mut g)
+        return true
+    }
+    // Three different cards, drawn from the seed so a retry deals different ones.
+    let r = kit.dice(g.seed, "cards${g.wave}")
+    let cards: [u32; 3] = [0, 0, 0]
+    let n_cards: u32 = 0
+    let guard: u32 = 0
+    while n_cards < 3 && guard < 60 && plen > n_cards {
+        guard += 1
+        let j = r.below(plen.to_u64())
+        let dup = false
+        for c in cards {
+            if c == pool[j] {
+                dup = true
+            }
+        }
+        if !dup {
+            cards[n_cards] = pool[j]
+            n_cards += 1
+            pool[j] = pool[plen - 1]
+            plen -= 1
+        }
+    }
+    g.pick = 1
+    g.cards = cards
+    false
+}
+
+fn take(mut g: Play, k: u32) {
+    let id = g.cards[k]
+    g.pick_ticks = 0
+    g.up[id] += 1
+    if id == UP_GRIT {
+        g.hp = (g.hp + 25.0).min(hp_max_of(g))
+    }
+    g.pick = 0
+    begin_wave(mut g)
+}
+
+fn ends(mut g: Play, how: kit.State) {
+    g.state = how
+    if g.best == 0 || g.score > g.best {
+        g.best = g.score
+    }
+    g.show.ended = g.show.clock
+}
+
+/// One comes out of a gate. Where it came out, so the rules can groan it.
+fn spawn(mut g: Play) -> Option<kit.Vec3> {
+    let r = kit.dice(g.seed, "spawn${g.spawned}")
+    let gate = g.park.gates[r.below(4)]
+    let along = r.range_f32(-3.0, 3.0)
+    let shift = if gate.x != 0.0 { kit.vec3(0.0, 0.0, along) } else { kit.vec3(along, 0.0, 0.0) }
+    let at = gate.plus(shift)
+    let kind = if g.wave >= 5 && g.spawned < 2 {
+        BRUTE
+    } else if g.wave >= 3 && r.unit_f32() < 0.3 {
+        RUNNER
+    } else {
+        SHAM
+    }
+    let w = kit.walker(at.plus(kit.vec3(0.0, 0.05, 0.0)))
+    g.enemies.push(Enemy { w, kind, hp: hp_of(kind, g.wave), cool: 30, flash: 0 })
+    g.left -= 1
+    g.spawned += 1
+    .Some(at)
+}
+
+/// The dead walk: path to the skater, keep apart, swipe when close.
+fn horde(mut g: Play) -> Bite {
+    g.ways.lead_to(g.hero.at)
+    let places: Vec<kit.Vec3> = []
+    places.push(g.hero.at)
+    for e in g.enemies {
+        places.push(e.w.at)
+    }
+    let room = kit.apart_all(0.55, places)
+    let bite = Bite { dmg: 0.0, at: kit.vec3(0.0, 0.0, 0.0), groan: false, groan_at: kit.vec3(0.0, 0.0, 0.0), groan_pitch: 1.0 }
+    for k in 0..g.enemies.len() {
+        let e = g.enemies[k]
+        if e.flash > 0 {
+            e.flash -= 1
+        }
+        if e.cool > 0 {
+            e.cool -= 1
+        }
+        let seen = g.ways.from(e.w.at)
+        // When the graph has no way from here (the skater stands where no spot reaches),
+        // the dead walk straight at them rather than stand still for ever.
+        let dir = if seen.length() < 0.01 { g.hero.at.minus(e.w.at).level().unit_or(kit.Vec3 {}) } else { seen }
+        let way = dir.plus(room[k + 1]).at_most(1.0)
+        e.w.steer.speed = espeed_of(e.kind, g.wave)
+        e.w.step(way, false, false, g.level)
+        let d = e.w.at.minus(g.hero.at).level().length()
+        let reach = if e.kind == BRUTE { 1.7 } else { 1.35 }
+        if d < reach && e.cool == 0 {
+            e.cool = ecool_of(e.kind)
+            bite.dmg += edmg_of(e.kind)
+            bite.at = e.w.at
+        }
+        g.enemies[k] = e
+    }
+    // Now and then one of them groans where it is.
+    if g.enemies.len() > 0 && g.wave_ticks % 140 == 0 {
+        let r = kit.dice(g.seed, "groan${g.wave_ticks}")
+        let k = r.below(g.enemies.len())
+        let e = g.enemies[k]
+        bite.groan = true
+        bite.groan_at = e.w.at
+        bite.groan_pitch = 0.75 + r.unit_f32() * 0.5
+    }
+    bite
+}
+
+/// One trigger pull: up to `pellets` hitscan pellets from the muzzle.
+fn fire(mut g: Play) -> Shot {
+    g.cool = delay_of(g)
+    g.shots += 1
+    let r = kit.dice(g.seed, "shot${g.shots}")
+    let muzzle = g.hero.at.plus(kit.UP.times(1.12)).plus(kit.way_of(g.eye.yaw, 0.0).times(0.4))
+    // The gun goes where the eyes look, level. The follow camera leans down over the
+    // skater, and a shot that followed it would dig into the concrete a few steps ahead.
+    let pitch = (g.eye.tilt + 0.35).clamp(-0.4, 0.4)
+    let dir = kit.way_of(g.eye.yaw, pitch * 0.6)
+    let pellets = pellets_of(g)
+    let dmg = dmg_of(g) / (if pellets == 1 { 1.0 } else { 1.6 })
+    let shot = Shot { fired: true, hits: 0, kills: 0, hit_at: muzzle, kill_at: muzzle, kill_pitch: 1.0, pitch: 0.96 + r.unit_f32() * 0.08, brute: false }
+    for n in 0..pellets {
+        let jitter = if pellets == 1 { 0.0 } else { r.range_f32(-0.05, 0.05) }
+        let yaw = kit.yaw_of(dir) + jitter
+        let tilt = std.f32.atan2(dir.y, (dir.x * dir.x + dir.z * dir.z).sqrt()) + r.range_f32(-0.02, 0.02)
+        let way = kit.way_of(yaw, tilt)
+        let hit = pellet(mut g, muzzle, way, dmg)
+        if hit > 0 {
+            shot.hits += 1
+        }
+        if hit > 1 {
+            shot.kills += 1
+        }
+    }
+    shot
+}
+
+/// One pellet: the nearest dead in the way, then the wall behind them.
+/// 0 nothing, 1 a hit, 2 a hit that killed.
+fn pellet(mut g: Play, muzzle: kit.Vec3, way: kit.Vec3, dmg: f32) -> u32 {
+    let wall = kit.ray(muzzle, way).first(g.level, 70.0)
+    let wall_far: f32 = 70.0
+    let wall_at = kit.vec3(0.0, 0.0, 0.0)
+    if wall is .Some(h) {
+        wall_far = h.far
+        wall_at = h.at
+    }
+    // The closest dead that has not been hit yet, up to what pierces through.
+    let h0: u64 = 9999
+    let h1: u64 = 9999
+    let h2: u64 = 9999
+    let report: u32 = 0
+    let pierce: u32 = pierce_of(g)
+    while pierce > 0 {
+        let best: u64 = 9999
+        let best_far: f32 = 1.0e9
+        for k in 0..g.enemies.len() {
+            let e = g.enemies[k]
+            let kk = k
+            if kk == h0 || kk == h1 || kk == h2 {
+                continue
+            }
+            let centre = e.w.at.plus(kit.UP.times(if e.kind == BRUTE { 1.1 } else { 0.8 }))
+            let rel = centre.minus(muzzle)
+            let along = rel.dot(way)
+            if along <= 0.2 || along > wall_far {
+                continue
+            }
+            let perp = rel.minus(way.times(along)).length()
+            let wide = if e.kind == BRUTE { 0.62 } else { 0.45 }
+            if perp < wide && along < best_far {
+                best_far = along
+                best = kk
+            }
+        }
+        if best == 9999 {
+            break
+        }
+        if pierce == 3 {
+            h2 = best
+        } else if pierce == 2 {
+            h1 = best
+        } else {
+            h0 = best
+        }
+        pierce -= 1
+        let e = g.enemies[best]
+        let centre = e.w.at.plus(kit.UP.times(if e.kind == BRUTE { 1.1 } else { 0.8 }))
+        e.hp -= dmg
+        e.flash = 8
+        g.marks.push(Mark { at: centre, at_clock: g.show.clock, kind: 0 })
+        let killed = e.hp <= 0.0
+        if killed {
+            g.kills += 1
+            g.score += (escore_of(e.kind).to_f32() * g.mult).to_u64()
+            g.mult = (g.mult + 0.08 * gain_of(g)).min(9.9)
+            g.mult_idle = 0
+            if g.up[UP_LEECH] > 0 {
+                g.hp = (g.hp + 2.0 * g.up[UP_LEECH].to_f32()).min(hp_max_of(g))
+            }
+            g.splats.push(Splat { at: e.w.at.level(), seed: (g.kills * 7919) % 100000, at_clock: g.show.clock })
+            if e.kind == BRUTE {
+                g.hit.lands(0.8)
+            }
+        }
+        g.enemies[best] = e
+        report = if killed { 2 } else { 1 }
+        g.show.hit_at = centre
+        g.show.kill_at = e.w.at
+        let dr = kit.dice(g.seed, "die${g.kills}")
+        g.show.kill_pitch = 0.9 + dr.unit_f32() * 0.3
+    }
+    // A miss writes a spark on whatever it struck; a hit draws the tracer to the mark.
+    if wall is .Some(h) {
+        if report == 0 {
+            g.marks.push(Mark { at: h.at, at_clock: g.show.clock, kind: 1 })
+        }
+        g.show.shot_from = muzzle
+        g.show.shot_to = h.at
+        g.show.shot_at = g.show.clock
+    }
+    report
+}
+
+fn hurt_player(mut g: Play, dmg: f32, from: kit.Vec3) {
+    g.hp -= dmg
+    g.show.hurt_at = g.show.clock
+    g.show.hurt_from = from
+    g.mult = (g.mult * 0.5).max(1.0)
+    g.hit.lands(if dmg > 15.0 { 1.0 } else { 0.45 })
+    if g.hp <= 0.0 {
+        g.hp = 0.0
+        ends(mut g, .Lost)
+    }
+}
+
+/// Score the trick that has just landed, or let it go for nothing.
+fn land_trick(mut g: Play) {
+    let spin = g.spin
+    let spins = (spin.abs() / std.f32.TAU).floor()
+    let grabs = g.grab_steps.to_f32() * kit.STEP
+    g.spin = 0.0
+    g.grab_steps = 0
+    let value = 40.0
+    let name: str = "OLIE"
+    if spins >= 1.0 {
+        let n = spins.to_u32()
+        name = if spin > 0.0 { "FRONTSIDE ${n} 360" } else { "BACKSIDE ${n} 360" }
+        value += 130.0 * spins
+    }
+    if grabs >= 0.12 {
+        name = if name == "OLIE" { "INDY GRAB" } else { "${name} + GRAB" }
+        value += 90.0 * grabs
+    }
+    value *= g.mult
+    g.score += value.to_u64()
+    g.mult = (g.mult + (0.15 + 0.06 * spins) * gain_of(g)).min(9.9)
+    g.mult_idle = 0
+    g.show.trick = name
+    g.show.trick_value = value.to_u64()
+    g.show.trick_at = g.show.clock
+}
+
+/// What the sound does every step, whether or not the rules ran.
+fn heard(g: Play, mut s: kit.Sound) {
+    if g.begun && g.state == .Playing && g.pick == 0 && g.hero.on_ground() {
+        let sp = g.hero.steer.velocity.level().length()
+        s.hold(.Own(S_ROLL), kit.How { loud: 0.55 * (sp / 8.0).min(1.0), pitch: 0.5 + sp / 8.0 })
+    }
+}

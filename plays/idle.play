@@ -1,0 +1,5 @@
+# The title stands and the park turns behind it: nothing breaks while nobody plays.
+seed 7
+wait 180
+expect state = menu
+expect wave = 0

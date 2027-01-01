@@ -1,0 +1,62 @@
+/// The dead: shamblers, runners and brutes of stiff pieces, hunched and reaching for the
+/// skater. Drawn from the rules' enemies; the rules never read it.
+namespace game
+
+fn horde_draw(mut p: kit.Picture, g: Play) {
+    let t = p.time
+    for k in 0..g.enemies.len() {
+        let e = g.enemies[k]
+        let at = e.w.at
+        let kind = e.kind
+        let flash = if e.flash > 0 { e.flash.to_f32() / 8.0 } else { 0.0 }
+        let base = if kind == SHAM {
+            kit.rgb(0x77805A)
+        } else if kind == RUNNER {
+            kit.rgb(0x8A5C46)
+        } else {
+            kit.rgb(0x5C626E)
+        }
+        let cloth = base.mix(kit.rgb(0xF2E9D8), flash * 0.75)
+        let tall = if kind == BRUTE { 1.35 } else { 1.0 }
+        let lean = if kind == RUNNER { 0.5 } else { 0.3 }
+        let yaw = kit.yaw_of(g.hero.at.minus(at).level())
+        let ph = at.x * 2.3 + at.z * 1.7 + k.to_f32() * 1.3
+        let step = std.f32.sin(t * (if kind == RUNNER { 5.0 } else { 2.6 }) + ph)
+        let turn = about_y(yaw)
+        let forward = kit.way_of(yaw, 0.0)
+        // legs shuffle where they stand
+        let leg_h = 0.52 * tall
+        for side in [-0.1f32, 0.1] {
+            let lift = if side < 0.0 { step } else { -step }
+            let leg_at = at.plus(turn.apply(kit.vec3(side * tall, leg_h / 2.0 + 0.02 * lift.abs(), lift * 0.09)))
+            p.add(kit.Thing { shape: .Box, at: leg_at, turn, size: kit.vec3(0.13 * tall, leg_h, 0.13 * tall), color: cloth.mix(kit.rgb(0x14161A), 0.35) })
+        }
+        // torso hunched over the skater
+        let body_h = 0.56 * tall
+        let body_at = at.plus(kit.UP.times(leg_h + body_h / 2.0 - 0.04)).plus(forward.times(lean * 0.22))
+        p.add(kit.Thing { shape: .Box, at: body_at, turn: turn.then(about_x(lean * 0.5)), size: kit.vec3(0.4 * tall, body_h, 0.24 * tall), color: cloth })
+        // head, chin down, eyes a dull glow
+        let head = body_at.plus(kit.UP.times(body_h / 2.0 + 0.1 * tall)).plus(forward.times(0.14 + lean * 0.1))
+        p.add(kit.Thing { shape: .Box, at: head, turn, size: kit.vec3(0.2 * tall, 0.22 * tall, 0.2 * tall), color: cloth.mix(kit.rgb(0x2A2C22), 0.3) })
+        for side in [-0.05f32, 0.05] {
+            let eye_at = head.plus(forward.times(0.11)).plus(kit.UP.times(0.02)).plus(turn.apply(kit.vec3(side * tall, 0.0, 0.0)))
+            p.add(kit.Thing { shape: .Box, at: eye_at, size: kit.vec3(0.035, 0.03, 0.02), color: kit.rgb(0xFF6A3A), glow: 2.4 })
+        }
+        // arms reaching; runners wind them back to run
+        let shoulder_y = body_at.y + body_h / 2.0 - 0.06
+        let reach = if kind == RUNNER { -0.24 } else { 0.3 }
+        let arm_wide: f32 = if kind == BRUTE { 0.15 } else { 0.09 }
+        for side in [-0.24f32, 0.24] {
+            let sh = at.plus(kit.UP.times(shoulder_y)).plus(turn.apply(kit.vec3(side * tall, 0.0, 0.0)))
+            let hand = sh.plus(forward.times(reach)).plus(kit.UP.times(if kind == RUNNER { -0.18 } else { -0.05 - 0.06 * step.abs() }))
+            bone(mut p, sh, hand, arm_wide, cloth.mix(kit.rgb(0x3A3D30), 0.4))
+        }
+        // brutes wear their shoulders like armour
+        if kind == BRUTE {
+            for side in [-0.3f32, 0.3] {
+                let pad_at = at.plus(kit.UP.times(shoulder_y + 0.1)).plus(turn.apply(kit.vec3(side, 0.0, 0.0)))
+                p.add(kit.Thing { shape: .Box, at: pad_at, turn, size: kit.vec3(0.24, 0.16, 0.3), color: cloth.mix(kit.rgb(0x14161A), 0.45) })
+            }
+        }
+    }
+}

@@ -1,0 +1,94 @@
+/// The words: a title, what counts while one plays, the choice, and the two ends.
+namespace game
+
+const PEARL: u32 = 0xFFF4E0
+const INK: u32 = 0x14100E
+const GOLD: u32 = 0xFFC24E
+const BLOOD: u32 = 0xC23A2E
+const CALL: u32 = 0xFFE9A8
+
+fn hud(mut w: kit.Words, g: Play) {
+    let (pearl, ink, gold, blood, call) = (kit.rgb(PEARL), kit.rgb(INK), kit.rgb(GOLD), kit.rgb(BLOOD), kit.rgb(CALL))
+    if !g.begun {
+        // on the left, for the skater stands on the right
+        w.box(.Left, 6.0, 0.0, 90.0, 74.0, 3.0, ink.faded(0.72))
+        w.text(.Left, 13.0, -24.0, 15.0, gold, "DEAD PARK")
+        w.text(.Left, 13.0, -11.0, 4.4, pearl, "Skate. Shoot. Survive the shift.")
+        w.text(.Left, 13.0, -2.0, 3.2, pearl.faded(0.85), "WASD skate   MOUSE look   CLICK shoot")
+        w.text(.Left, 13.0, 4.0, 3.2, pearl.faded(0.85), "SPACE ollie   A/D spin in the air   E grab")
+        w.text(.Left, 13.0, 10.0, 3.2, pearl.faded(0.85), "1/2/3 pick upgrades   R restart")
+        w.text(.Left, 13.0, 17.0, 3.2, call, "Five waves. Clear them and the park is yours.")
+        w.text(.Left, 13.0, 27.0, 4.6, call, "PRESS ENTER TO DROP IN")
+        return
+    }
+    if g.state == .Playing {
+        playing_hud(mut w, g, pearl, ink, gold, blood, call)
+        return
+    }
+    if g.state == .Won {
+        w.box(.Middle, 0.0, 0.0, 96.0, 52.0, 3.0, ink.faded(0.78))
+        w.text(.Middle, 0.0, -14.0, 12.0, gold, "SHIFT OVER")
+        w.text(.Middle, 0.0, -2.0, 4.6, pearl, "The park is yours. For now.")
+        w.text(.Middle, 0.0, 6.0, 5.4, call, "SCORE ${g.score}")
+        w.text(.Middle, 0.0, 14.0, 3.6, pearl.faded(0.85), "BEST ${g.best}   KILLS ${g.kills}")
+        w.text(.Middle, 0.0, 22.0, 3.6, call, "PRESS SPACE FOR A FRESH PARK")
+        return
+    }
+    // Lost
+    w.box(.Middle, 0.0, 0.0, 96.0, 52.0, 3.0, ink.faded(0.78))
+    w.text(.Middle, 0.0, -14.0, 11.0, blood, "ONE OF THEM NOW")
+    w.text(.Middle, 0.0, -2.0, 4.2, pearl.faded(0.9), "The shift got you on wave ${g.wave}.")
+    w.text(.Middle, 0.0, 6.0, 5.4, call, "SCORE ${g.score}")
+    w.text(.Middle, 0.0, 14.0, 3.6, pearl.faded(0.85), "BEST ${g.best}   KILLS ${g.kills}")
+    w.text(.Middle, 0.0, 22.0, 3.6, call, "PRESS SPACE FOR A FRESH PARK")
+}
+
+fn playing_hud(mut w: kit.Words, g: Play, pearl: kit.Color, ink: kit.Color, gold: kit.Color, blood: kit.Color, call: kit.Color) {
+    // wave and what is left of it, top left
+    w.box(.TopLeft, 3.0, 3.0, 34.0, 15.0, 2.0, ink.faded(0.6))
+    w.text(.TopLeft, 5.5, 5.0, 5.2, gold, "WAVE ${g.wave}/${WAVES}")
+    w.text(.TopLeft, 5.5, 12.5, 3.4, pearl.faded(0.9), "LEFT ${g.enemies.len() + g.left.to_u64()}")
+    // score and combo, top right
+    w.box(.TopRight, 3.0, 3.0, 40.0, 21.0, 2.0, ink.faded(0.6))
+    w.text(.TopRight, 5.5, 5.0, 5.6, pearl, "${g.score}")
+    let mult_color = if g.mult >= 3.0 { blood } else if g.mult >= 2.0 { gold } else { pearl.faded(0.9) }
+    w.text(.TopRight, 5.5, 13.5, 6.4, mult_color, "x${(g.mult * 10.0).to_u32() / 10}.${(g.mult * 10.0).to_u32() % 10}")
+    // health, bottom left
+    let hp = g.hp.max(0.0)
+    let frac = (hp / hp_max_of(g)).clamp(0.0, 1.0)
+    w.box(.BottomLeft, 3.0, 4.0, 42.0, 5.0, 2.0, ink.faded(0.7))
+    let bar_color = if frac > 0.5 { kit.rgb(0x7EC850) } else if frac > 0.25 { gold } else { blood }
+    w.box(.BottomLeft, 3.6, 4.5, 40.8 * frac, 4.0, 1.6, bar_color)
+    w.text(.BottomLeft, 5.5, 11.5, 3.2, pearl.faded(0.9), "${hp.to_u32()} HP")
+    // trick popup, over the skater's head
+    let trick_age = g.show.age(g.show.trick_at, 0.0)
+    if trick_age < 1.6 && g.show.trick != "" {
+        let rise = trick_age * 6.0
+        let fade_out = if trick_age > 1.1 { (1.6 - trick_age) / 0.5 } else { 1.0 }
+        w.text(.Middle, 0.0, -18.0 - rise, 6.0, gold.faded(fade_out), g.show.trick)
+        w.text(.Middle, 0.0, -10.0 - rise, 4.4, pearl.faded(fade_out), "+${g.show.trick_value}")
+    }
+    // the wave banner, for a moment at the start of each wave
+    let wave_age = g.show.age(g.show.wave_at, 0.0)
+    if wave_age < 2.2 && g.pick == 0 {
+        let fade_out = if wave_age > 1.6 { (2.2 - wave_age) / 0.6 } else { 1.0 }
+        w.text(.Middle, 0.0, -26.0, 10.0, gold.faded(fade_out), "WAVE ${g.wave}")
+        let says = if g.wave == 1 { "THEY CAME THROUGH THE FENCE" } else if g.wave == WAVES { "LAST ONE. MAKE IT COUNT" } else { "THEY KEEP COMING" }
+        w.text(.Middle, 0.0, -16.0, 4.0, pearl.faded(fade_out * 0.9), says)
+    }
+    // the choice, while the park is frozen
+    if g.pick > 0 {
+        w.box(.Middle, 0.0, 0.0, 130.0, 62.0, 3.0, ink.faded(0.82))
+        w.text(.Middle, 0.0, -24.0, 7.0, gold, "TAKE ONE")
+        for k in 0..3u32 {
+            let x = (k.to_f32() - 1.0) * 41.0
+            w.box(.Middle, x, 2.0, 38.0, 40.0, 2.5, ink.faded(0.9))
+            w.text(.Middle, x, -14.0, 4.6, call, "${k + 1}")
+            w.text(.Middle, x, -6.0, 3.8, gold, up_name(g.cards[k]))
+            w.text(.Middle, x, 4.0, 3.0, pearl.faded(0.9), up_text(g.cards[k]))
+            let lvl = g.up[g.cards[k]]
+            w.text(.Middle, x, 14.0, 2.8, pearl.faded(0.6), "LEVEL ${lvl + 1} OF ${up_max(g.cards[k]) + 1}")
+        }
+        return
+    }
+}
