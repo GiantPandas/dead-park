@@ -107,18 +107,35 @@ fn look(mut g: Play) {
     now.stumble += (stum - old.stumble) * (if stum > old.stumble { 0.5 } else { 0.07 })
     g.show.was = old
     g.show.now = now
-    // The rider figure rides the board: it stands (Idle), faces the board's way with the spin
-    // folded in, aims its right hand along the camera ray where the rounds go, and reaches its
-    // left hand down to the board on a grab.
-    g.rider.play("Idle")
+    // The rider figure rides the board, and a small state machine picks the pose: a held
+    // grab crouches to the deck, plain air tucks the knees, a sketchy landing flails out
+    // and recovers, and the ground stands ready. The right hand rides the aim where the
+    // rounds go — except through a stumble, where the flail needs both arms loose — and
+    // the left hand reaches down to the board on a grab.
+    let air = !grounded
+    let grabbing = air && g.grab_steps > 0
+    let stumbling = g.stumble_ticks > 0
+    if grabbing {
+        g.rider.play_once("Grab")
+    } else if air {
+        g.rider.play_once("Air")
+    } else if stumbling {
+        g.rider.play_once("Stumble")
+    } else {
+        g.rider.play("Idle")
+    }
     let face = kit.way_of(now.yaw + now.spin, 0.0)
     g.rider.step(now.at.plus(kit.UP.times(0.085)), face)
-    let aim_way = kit.way_of(g.eye.yaw, (g.eye.tilt * 0.85).clamp(-0.5, 0.5))
-    // the right hand reaches out along the camera ray, so the gun rides it where the rounds go
-    g.rider.reach("arm.R.upper", "arm.R.hand", now.at.plus(kit.UP.times(1.3)).plus(aim_way.times(6.0)))
-    if now.grab > 0.4 {
-        g.rider.reach("arm.L.upper", "arm.L.hand", now.at.plus(kit.UP.times(0.16)))
+    if stumbling {
+        // the flail owns both arms; the gun rides the flailing hand
+        g.rider.stop_reach("upperarm_r")
     } else {
-        g.rider.stop_reach("arm.L.upper")
+        let aim_way = kit.way_of(g.eye.yaw, (g.eye.tilt * 0.85).clamp(-0.5, 0.5))
+        g.rider.reach("upperarm_r", "hand_r", now.at.plus(kit.UP.times(1.3)).plus(aim_way.times(6.0)))
+    }
+    if grabbing {
+        g.rider.reach("upperarm_l", "hand_l", now.at.plus(kit.UP.times(0.16)))
+    } else {
+        g.rider.stop_reach("upperarm_l")
     }
 }

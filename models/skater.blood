@@ -22,14 +22,14 @@ priv fn limb(p: carve.V3, a: (f32, f32, f32), b: (f32, f32, f32), r: f32) -> f32
 
 impl carve.Shape for Skater {
     fn room(f: Self) -> (carve.V3, carve.V3) {
-        (carve.at3(-0.34, -0.08, -0.20), carve.at3(0.34, 1.80, 0.24))
+        (carve.at3(-0.42, -0.08, -0.20), carve.at3(0.42, 1.80, 0.24))
     }
 
     fn body(f: Self, p: carve.V3) -> f32 {
         // the jacket: a bulked torso with shoulders
         let chest = carve.sdf_round_box(p.sub(carve.at3(0.0, 1.16, 0.0)), carve.at3(0.155, 0.20, 0.115), 0.075)
         let belly = carve.sdf_ellipsoid(p.sub(carve.at3(0.0, 1.05, 0.0)), carve.at3(0.15, 0.13, 0.115))
-        let shoulders = carve.sdf_ellipsoid(p.sub(carve.at3(0.0, 1.37, 0.0)), carve.at3(0.185, 0.095, 0.125))
+        let shoulders = carve.sdf_ellipsoid(p.sub(carve.at3(0.0, 1.37, 0.0)), carve.at3(0.25, 0.095, 0.125))
         let torso = carve.sdf_smin_cubic(
             carve.sdf_smin_cubic(chest, belly, 0.06),
             shoulders,
@@ -37,24 +37,25 @@ impl carve.Shape for Skater {
         )
         // the pelvis in jeans
         let hips = carve.sdf_ellipsoid(p.sub(carve.at3(0.0, 0.95, 0.0)), carve.at3(0.145, 0.115, 0.115))
-        // arms, held a hand's breadth from the body, elbows a little bent:
+        // arms, held a hand's breadth from the body — room enough that a crouch or a
+        // flail never pulls hand and thigh into one skin — elbows a little bent:
         // upper arm, then forearm, then the gloved hand
         let arm_l = carve.sdf_smin_cubic(
             carve.sdf_smin_cubic(
-                limb(p, (-0.19, 1.42, 0.0), (-0.235, 1.14, -0.02), 0.052),
-                limb(p, (-0.235, 1.14, -0.02), (-0.255, 0.90, 0.02), 0.045),
+                limb(p, (-0.255, 1.42, 0.0), (-0.30, 1.14, -0.02), 0.052),
+                limb(p, (-0.30, 1.14, -0.02), (-0.32, 0.90, 0.02), 0.045),
                 0.02,
             ),
-            carve.sdf_sphere(p.sub(carve.at3(-0.255, 0.885, 0.025)), 0.05),
+            carve.sdf_sphere(p.sub(carve.at3(-0.32, 0.885, 0.025)), 0.05),
             0.02,
         )
         let arm_r = carve.sdf_smin_cubic(
             carve.sdf_smin_cubic(
-                limb(p, (0.19, 1.42, 0.0), (0.235, 1.14, -0.02), 0.052),
-                limb(p, (0.235, 1.14, -0.02), (0.255, 0.90, 0.02), 0.045),
+                limb(p, (0.255, 1.42, 0.0), (0.30, 1.14, -0.02), 0.052),
+                limb(p, (0.30, 1.14, -0.02), (0.32, 0.90, 0.02), 0.045),
                 0.02,
             ),
-            carve.sdf_sphere(p.sub(carve.at3(0.255, 0.885, 0.025)), 0.05),
+            carve.sdf_sphere(p.sub(carve.at3(0.32, 0.885, 0.025)), 0.05),
             0.02,
         )
         let arms = carve.sdf_smin_cubic(arm_l, arm_r, 0.02)
@@ -152,7 +153,7 @@ impl carve.Shape for Skater {
         // jeans, and the jacket over torso and sleeves
         let goggle_band = p.z > 0.075 && p.y > 1.562 && p.y < 1.638 && p.x.abs() < 0.125
         let gaiter = p.y > 1.47 && p.y < 1.607 && p.z > 0.015 && p.x.abs() < 0.105
-        let glove = p.y > 0.80 && p.y < 0.97 && p.x.abs() > 0.185
+        let glove = p.y > 0.80 && p.y < 0.97 && p.x.abs() > 0.25
         let color = if goggle_band {
             lens
         } else if gaiter {
@@ -185,16 +186,83 @@ impl carve.Shape for Skater {
         0.016
     }
 
-    /// The skeleton: a rider standing ready, elbows a little bent, feet apart on the board.
+    /// The skeleton: a rider standing ready, elbows a little bent, feet apart on the board,
+    /// with the trick poses the state machine plays: Air tucks the knees, Grab crouches to
+    /// the board, Stumble flails out and rights itself.
     fn figure(f: Self) -> Option<carve.Figure> {
         .Some(carve.Figure {
             lines: [
                 carve.Line { name: "back", does: .Back, points: [(0.0, 0.92, 0.0), (0.0, 1.08, 0.0), (0.0, 1.28, 0.0)], thick: 0.13 },
                 carve.Line { name: "neck", does: .Neck, points: [(0.0, 1.38, 0.0), (0.0, 1.48, 0.01), (0.0, 1.57, 0.01)], thick: 0.07 },
-                carve.Line { name: "arm", does: .Arm, points: [(0.19, 1.42, 0.0), (0.235, 1.14, -0.02), (0.255, 0.90, 0.02), (0.258, 0.85, 0.03)], thick: 0.05, both: true },
+                carve.Line { name: "arm", does: .Arm, points: [(0.255, 1.42, 0.0), (0.30, 1.14, -0.02), (0.32, 0.90, 0.02), (0.323, 0.85, 0.03)], thick: 0.05, both: true },
                 carve.Line { name: "leg", does: .Leg, points: [(0.105, 0.92, 0.0), (0.115, 0.50, 0.02), (0.115, 0.09, -0.02), (0.115, 0.035, 0.09)], thick: 0.06, both: true },
             ],
-            moves: [.Rest("Idle")],
+            moves: [
+                .Rest("Idle"),
+                // Air: the hips sink over the feet and the knees pull up toward the chest
+                // (a leg's joints go where its foot needs, so the tuck is the crouch it
+                // is), the chest tips over them, the arms ride out for balance, and the
+                // tuck opens slightly before the landing. The right arm is overridden by
+                // the aim reach in game; it is posed here so the clip stands on its own.
+                .Act("Air", 0.55, [
+                    carve.Key { at: 0.20, does: [
+                        .Body(0.0, -0.15, -0.02),
+                        .Turn("chest", 10.0, 0.0, 0.0),
+                        .Put("arm.L", (0.46, 1.34, 0.14)),
+                        .Put("arm.R", (-0.42, 1.28, 0.10)),
+                    ] },
+                    carve.Key { at: 0.55, does: [
+                        .Body(0.0, -0.10, -0.01),
+                    ] },
+                ]),
+                // Grab: a deep crouch to the board first, then the left arm stretched
+                // down toward the deck (the game's reach snaps the hand to the board)
+                // and the right out — crouch before reach, so the arm is never asked
+                // for a place it cannot span.
+                .Act("Grab", 0.5, [
+                    carve.Key { at: 0.12, does: [
+                        .Body(0.0, -0.17, 0.01),
+                        .Turn("chest", 16.0, 0.0, 0.0),
+                    ] },
+                    carve.Key { at: 0.34, does: [
+                        .Put("arm.L", (0.17, 0.80, 0.10)),
+                        .Put("arm.R", (-0.44, 1.32, 0.06)),
+                    ] },
+                ]),
+                // Stumble: the board slips out — the body leans one way as the near arm
+                // rides up to chest height, swings the other way as the far arm does the
+                // same, then gathers and stands ready. A balance flail, not a windmill:
+                // the arms stay at chest height and every sweep is keyed evenly so no
+                // shoulder snaps.
+                .Act("Stumble", 0.75, [
+                    carve.Key { at: 0.10, does: [
+                        .Turn("back.1", 0.0, 0.0, -16.0),
+                        .Body(0.06, -0.07, 0.0),
+                        .Put("arm.L", (0.42, 1.06, 0.03)),
+                        .Put("arm.R", (-0.30, 0.96, -0.05)),
+                    ] },
+                    carve.Key { at: 0.22, does: [
+                        .Body(0.07, -0.09, 0.0),
+                        .Put("arm.L", (0.48, 1.20, 0.06)),
+                    ] },
+                    carve.Key { at: 0.34, does: [
+                        .Turn("back.1", 0.0, 0.0, 12.0),
+                        .Body(-0.06, -0.09, 0.0),
+                        .Put("arm.L", (0.36, 1.02, 0.10)),
+                        .Put("arm.R", (-0.44, 1.16, 0.05)),
+                    ] },
+                    carve.Key { at: 0.46, does: [
+                        .Put("arm.R", (-0.48, 1.24, 0.07)),
+                    ] },
+                    carve.Key { at: 0.60, does: [
+                        .Turn("back.1", 4.0, 0.0, -3.0),
+                        .Body(0.0, -0.06, 0.01),
+                        .Put("arm.L", (0.34, 1.10, 0.10)),
+                        .Put("arm.R", (-0.34, 1.10, 0.10)),
+                    ] },
+                    carve.Key { at: 0.75, does: [.Stand] },
+                ]),
+            ],
         })
     }
 }

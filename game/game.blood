@@ -281,7 +281,7 @@ pub struct Play {
     begun: bool = false
     state: kit.State = .Menu
     hero: kit.Walker
-    /// The sculpted rider — a skinned figure from assets/skater.glb, stepped in show.look.
+    /// The rider — kite, a skinned figure from assets/kite.glb, stepped in show.look.
     rider: kit.Actor
     eye: kit.Follow
     ways: kit.Ways
@@ -329,9 +329,9 @@ fn begins(seed: u64, runs: u32, detail: u32) -> Play {
     hero.steer.grip = 11.0
     hero.steer.air_grip = 4.0
     hero.steer.jump_high = 1.15
-    // The rider: the sculpted figure baked from models/skater.blood. The Stage already smooths
-    // the yaw, so the rider snaps to it (nimble 0) and a 360 spins with the board.
-    let rider = kit.actor("skater.glb", 1.72, hero.at)
+    // The rider: kite, baked from models/kite.blood onto her own skeleton. The Stage already
+    // smooths the yaw, so the rider snaps to it (nimble 0) and a 360 spins with the board.
+    let rider = kit.actor("kite.glb", 1.8, hero.at)
     rider.nimble = 0.0
     let eye = kit.follow(hero.at, p.solids)
     eye.away = 5.2
@@ -394,9 +394,9 @@ impl kit.Game for Play {
         []
     }
 
-    /// The rider is a sculpted, skinned figure with a skeleton, baked from models/skater.blood.
+    /// The rider is kite — a skinned figure with her own skeleton, baked from models/kite.blood.
     fn figures() -> Vec<str> {
-        ["skater.glb"]
+        ["kite.glb"]
     }
 
     fn decals() -> bool {

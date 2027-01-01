@@ -29,14 +29,17 @@ chain tricks for a multiplier. Five waves, one upgrade choice between each.
 - **Controls:** WASD skate, mouse aim (over-the-shoulder `aim_cam`), Space ollie, E grab, A/D spin,
   J/click fire, 1/2/3 upgrade pick, R restart. Hot-aim assist + crosshair with recoil/hit-markers.
 - **Art:** weathered park materials (limestone floor, stone walls, rusted rails/cans via `stuff:`
-  materials). The **sculpted skater figure** (`models/skater.blood` → `assets/skater.glb`, 19
-  joints, Idle clip) is **integrated as a `kit.actor`**: stands on the board, raises the gun to
-  aim, spins with the board as one unit, reaches to grab. Muzzle flash rides the hand.
+  materials). The rider is **kite** — a guest character imported from BassFighter3d
+  (`models/kite.blood` → `assets/kite.glb` via `orc move`; UE-style skeleton; Idle/Walk/Air/Grab/
+  Stumble) — **integrated as a `kit.actor`**: stands on the board, raises the gun to aim, spins
+  with the board as one unit, reaches to grab. Muzzle flash rides the hand. The original sculpted
+  skater (`models/skater.blood`) stays in the repo as a fallback.
 - **Publish pipeline:** `orc publish` → orphan gh-pages push → Pages auto-builds (~30–60 s).
 
 ### Known gaps / rough edges (honest list — fix these early)
-1. **Air & stumble poses hold the Idle stance** — legs stay straight through a jump until the
-   baked `.Act` trick-pose clips exist. Most visible rough edge.
+1. **Trick poses are baked but read a touch shallow** — Air/Grab/Stumble `.Act` clips exist (kite +
+   skater) and `show.look` picks the pose by air/grab/stumble, so jumps no longer hold the Idle
+   stance. The clip sheet says the tuck/grab could commit deeper — polish, not a blocker.
 2. **Zombies are still primitives** (box figures) — need sculpted hooded/rotting figures.
 3. **Gun partly hidden from the game camera** — `aim_cam` is straight-behind; crosshair/tracer/
    hit-markers carry the shot, but an over-the-shoulder offset would reveal the gun.
@@ -48,12 +51,11 @@ Phased so each step is shippable and verifiable. Ideas from `docs/design.md` are
 items off as they land; keep this list current.
 
 ### Phase 1 — Finish the art integration  ← NEXT
-- [ ] **Bake trick-pose clips** for the skater: Air tuck, Grab hold, Stumble flail. Write `.Act`
-      keyframes in `models/skater.blood`, `orc make skater`, then wire a small state machine in
-      `show.look` (`play_once`/`act` by air/grab/stumble). *Removes gap #1.*
-- [ ] **Sculpt + bake zombie figures** (`models/zombie.blood` → `assets/zombie.glb`): 3 archetypes
-      as hooded/rotting figures; integrate as `kit.actor` exactly like the skater (see skill).
-      *Removes gap #2.*
+- [x] **Bake trick-pose clips** — Air/Grab/Stumble `.Act` clips baked (kite + skater) and wired
+      through a `show.look` state machine. *Removes gap #1.* (Poses could still be deepened.)
+- [ ] **Zombie figures** — *handed off:* Raver is making rigged + textured zombie assets by hand
+      (not the box primitives, not a `models/zombie.blood` sculpt). Wire them in as `kit.actor`
+      when they land. *Removes gap #2.*
 - [ ] *(Optional)* **Over-the-shoulder camera offset** so the gun is visible; re-verify aim +
       re-record `win.play`. *Removes gap #3.*
 
@@ -150,6 +152,26 @@ node ../orc-blood/cli/orc.mjs publish             # build publish/ (runs full ga
 ## Session log
 
 *(Append one entry per work session, newest first: date, what shipped, what's next.)*
+
+### 2027-01-01 — kite is the playable rider + trick poses baked
+- **Shipped:** the rider is now **kite** — a guest character imported from BassFighter3d
+  (`art/source/kite_jpeg.glb`; textures converted PNG→JPEG with `art/glb_jpeg.py` because the
+  engine's Libpng path rejects the raw export), retargeted with `orc move` onto her UE-style
+  skeleton (`models/kite.blood`). Baked **Idle / Walk / Air / Grab / Stumble**, then wired in:
+  `game.blood` (`kit.actor("kite.glb", 1.8, …)` + `figures()`), `show.blood` (reach joints
+  `upperarm_r`/`hand_r`, `upperarm_l`/`hand_l`), `runner.blood` + `picture.blood` (gun + muzzle
+  flash on `hand_r`). The sculpted skater stays in the repo as a fallback. Full `orc check`
+  passes (4/4 plays).
+- **Verified by render:** kite on the board at 5 s — head/hair/red horns intact, right arm extended
+  aiming the gun, feet on the deck, textures clean (front + profile close-ups).
+- **Publishing:** `CREDITS.md` now credits `assets/kite.glb` to **Raver + the BassSpace crew**
+  (all rights reserved — kept closed because the model carries friends' likenesses, and the consent
+  covers making games, not open remixing). `orc check` passes and no longer flags the credit, so
+  it's publish-ready. The "What is by others" section was corrected too (kite *is* imported).
+- **Zombies:** Raver is making rigged + textured zombie assets by hand — the box primitives and the
+  spacechad zombie-mocap idea stay parked until those land; wire them in as `kit.actor` then.
+- **Next:** deepen the Air/Grab/Stumble poses if they read weakly in play (the sheet says they're
+  a touch shallow); optional over-the-shoulder camera offset; zombie assets when ready.
 
 ### 2027-01-01 — skater integration + plan started
 - **Shipped:** sculpted skater integrated as a `kit.actor` (stands on the board, raises the gun to
