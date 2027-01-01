@@ -107,8 +107,9 @@ fn effects(mut p: kit.Picture, g: Play) {
     let shot_age = g.show.age(g.show.shot_at, k)
     if shot_age < 0.09 {
         let fade = 1.0 - shot_age / 0.09
-        p.sprite(kit.Sprite { look: .Spark, at: g.show.shot_from, tail: g.show.shot_from, size: 0.34 * fade, color: kit.rgb(0xFFD080), bright: 7.0 })
-        p.lamp(g.show.shot_from, kit.rgb(0xFFC878), 7.0, 2.5)
+        let muzzle = kit.AHEAD.times(0.3).plus(kit.UP.times(0.03))
+        p.sprite_on(g.rider, "arm.R.hand", kit.Sprite { look: .Spark, at: muzzle, tail: muzzle, size: 0.34 * fade, color: kit.rgb(0xFFD080), bright: 7.0 })
+        p.lamp_on(g.rider, "arm.R.hand", kit.Lamp { at: muzzle, color: kit.rgb(0xFFC878), reach: 7.0, bright: 2.5 })
     }
     // the tracer itself, only when a round struck something and in the same step
     let tr_age = g.show.age(g.show.tracer_at, k)

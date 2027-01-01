@@ -281,6 +281,8 @@ pub struct Play {
     begun: bool = false
     state: kit.State = .Menu
     hero: kit.Walker
+    /// The sculpted rider — a skinned figure from assets/skater.glb, stepped in show.look.
+    rider: kit.Actor
     eye: kit.Follow
     ways: kit.Ways
     level: Vec<kit.Solid>
@@ -327,6 +329,10 @@ fn begins(seed: u64, runs: u32, detail: u32) -> Play {
     hero.steer.grip = 11.0
     hero.steer.air_grip = 4.0
     hero.steer.jump_high = 1.15
+    // The rider: the sculpted figure baked from models/skater.blood. The Stage already smooths
+    // the yaw, so the rider snaps to it (nimble 0) and a 360 spins with the board.
+    let rider = kit.actor("skater.glb", 1.72, hero.at)
+    rider.nimble = 0.0
     let eye = kit.follow(hero.at, p.solids)
     eye.away = 5.2
     eye.above = 1.35
@@ -341,6 +347,7 @@ fn begins(seed: u64, runs: u32, detail: u32) -> Play {
         runs,
         detail,
         hero,
+        rider,
         eye,
         ways,
         level: p.solids.clone(),
@@ -385,6 +392,11 @@ impl kit.Game for Play {
 
     fn meshes(_level: u32) -> Vec<kit.Mesh> {
         []
+    }
+
+    /// The rider is a sculpted, skinned figure with a skeleton, baked from models/skater.blood.
+    fn figures() -> Vec<str> {
+        ["skater.glb"]
     }
 
     fn decals() -> bool {
