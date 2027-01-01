@@ -93,17 +93,37 @@ fn park_draw(mut p: kit.Picture, g: Play) {
 
 fn effects(mut p: kit.Picture, g: Play) {
     let k = p.between
-    // tracers and muzzle flash, for a few frames
+    // muzzle flash and light, for a few frames after every pull
     let shot_age = g.show.age(g.show.shot_at, k)
     if shot_age < 0.09 {
         let fade = 1.0 - shot_age / 0.09
-        // A short stub by the muzzle: a tracer running all the way to the mark reads as
-        // a stray line when it is fired away from the camera.
+        p.sprite(kit.Sprite { look: .Spark, at: g.show.shot_from, tail: g.show.shot_from, size: 0.34 * fade, color: kit.rgb(0xFFD080), bright: 7.0 })
+        p.lamp(g.show.shot_from, kit.rgb(0xFFC878), 7.0, 2.5)
+    }
+    // the tracer itself, only when a round struck something and in the same step
+    let tr_age = g.show.age(g.show.tracer_at, k)
+    if tr_age < 0.09 && tr_age <= shot_age + 0.001 {
+        let fade = 1.0 - tr_age / 0.09
         let d = g.show.shot_to.minus(g.show.shot_from)
         let stub = g.show.shot_from.plus(d.unit_or(kit.AHEAD).times(5.0f32.min(d.length())))
         p.sprite(kit.Sprite { look: .Spark, at: g.show.shot_from, tail: stub, size: 0.06, color: kit.rgb(0xFFE9B0), bright: 5.0, fade })
-        p.sprite(kit.Sprite { look: .Spark, at: g.show.shot_from, tail: g.show.shot_from, size: 0.34 * fade, color: kit.rgb(0xFFD080), bright: 7.0 })
-        p.lamp(g.show.shot_from, kit.rgb(0xFFC878), 7.0, 2.5)
+    }
+    // dust off the board where it pushed off and where it landed
+    let jump_age = g.show.age(g.show.jump_at, k)
+    if jump_age < 0.5 {
+        p.burst(g.show.jump_at.to_u64(), "pop", g.show.jump_where, jump_age, kit.Burst { look: .Dust, count: 10, speed: 1.6, life: 0.5, size: 0.09, color: kit.rgb(0xB8AE9C), bright: 0.7, falls: -0.4, way: kit.UP, spread: 1.0 })
+    }
+    let land_age = g.show.age(g.show.land_at, k)
+    if land_age < 0.6 && g.show.land_at > 0 {
+        p.burst(g.show.land_at.to_u64(), "land", g.show.land_where, land_age, kit.Burst { look: .Dust, count: 14, speed: 2.6, life: 0.6, size: 0.12, color: kit.rgb(0xB0A694), bright: 0.7, falls: -0.5, way: kit.UP, spread: 1.0 })
+    }
+    // a fine trail of dust off the back wheels at speed
+    let glide = g.hero.steer.velocity.level().length()
+    if g.state == .Playing && g.hero.on_ground() && glide > 6.0 {
+        let v = g.hero.steer.velocity.level().unit_or(kit.Vec3 {})
+        let behind = g.hero.at.minus(v.times(0.45)).plus(kit.UP.times(0.05))
+        let cyc = (g.show.clock % 5).to_f32() * kit.STEP
+        p.burst(g.show.clock.to_u64(), "roll", behind, cyc, kit.Burst { look: .Dust, count: 3, speed: 0.9, life: 0.35, size: 0.07, color: kit.rgb(0xA89E8C), bright: 0.6, falls: -0.2, way: kit.UP, spread: 1.0 })
     }
     // blood puffs where rounds hit, sparks where they miss
     for m in g.marks {
@@ -128,5 +148,16 @@ fn effects(mut p: kit.Picture, g: Play) {
     if hurt < 0.45 {
         let x = 1.0 - hurt / 0.45
         p.filter = .Some(kit.ScreenFilter { vignette: 0.85 * x, vignette_color: kit.rgb(0x8E1616), desaturate: 0.35 * x })
+    }
+    // low health: the edges close in and pulse, slow and red, until the next fix
+    let hp_frac = (g.hp.max(0.0) / hp_max_of(g)).clamp(0.0, 1.0)
+    if g.state == .Playing && g.pick == 0 && hp_frac < 0.3 {
+        let low = (0.3 - hp_frac) / 0.3
+        let pulse = 0.5 + 0.5 * (p.time * 3.2).sin()
+        let vig = 0.34 * low * (0.55 + 0.45 * pulse)
+        let cur = if p.filter is .Some(f) { f.vignette } else { 0.0 }
+        if vig > cur {
+            p.filter = .Some(kit.ScreenFilter { vignette: vig, vignette_color: kit.rgb(0x8E1616), desaturate: 0.2 * low })
+        }
     }
 }

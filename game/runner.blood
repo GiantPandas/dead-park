@@ -31,6 +31,8 @@ fn skater(mut p: kit.Picture, g: Play) {
     let spin = between(g.show.was.spin, g.show.now.spin, k)
     let air = between(g.show.was.air, g.show.now.air, k)
     let bank = between(g.show.was.bank, g.show.now.bank, k)
+    let grab = between(g.show.was.grab, g.show.now.grab, k)
+    let stum = between(g.show.was.stumble, g.show.now.stumble, k)
     let turn = about_y(yaw + spin).then(about_z(bank))
     let jeans = kit.rgb(0x39496B)
     let tee = kit.rgb(0xC75B2A)
@@ -46,21 +48,22 @@ fn skater(mut p: kit.Picture, g: Play) {
             p.add(kit.Thing { shape: .Box, at: w, turn, size: kit.vec3(0.05, 0.07, 0.05), color: wheels })
         }
     }
-    // legs, knees soft, pulled up in the air
+    // legs, knees soft, pulled up and tucked for the air and the grab
     let foot_l = board_at.plus(turn.apply(kit.vec3(-0.09, 0.06, 0.18)))
     let foot_r = board_at.plus(turn.apply(kit.vec3(0.09, 0.06, -0.2)))
-    let pull = 0.14 * air
+    let pull = 0.14 * air + 0.16 * grab
     let knee_l = foot_l.plus(kit.UP.times(0.3 - pull)).plus(turn.apply(kit.vec3(-0.06, 0.0, 0.03)))
     let knee_r = foot_r.plus(kit.UP.times(0.3 - pull)).plus(turn.apply(kit.vec3(0.06, 0.0, -0.03)))
-    let hip = at.plus(kit.UP.times(0.62 - 0.06 * air))
+    let hip = at.plus(kit.UP.times(0.62 - 0.06 * air - 0.08 * grab))
     let hip_l = hip.plus(turn.apply(kit.vec3(-0.08, 0.0, 0.0)))
     let hip_r = hip.plus(turn.apply(kit.vec3(0.08, 0.0, 0.0)))
     bone(mut p, foot_l, knee_l, 0.11, jeans)
     bone(mut p, knee_l, hip_l, 0.12, jeans)
     bone(mut p, foot_r, knee_r, 0.11, jeans)
     bone(mut p, knee_r, hip_r, 0.12, jeans)
-    // torso, leaning into the speed
-    let lean = 0.1 + 0.14 * air
+    // torso, leaning into the speed, folding hard over the board for the grab,
+    // hunching through a stumble
+    let lean = 0.1 + 0.14 * air + 0.22 * grab + 0.24 * stum
     let shoulder = hip.plus(kit.UP.times(0.4)).plus(turn.apply(kit.vec3(0.0, 0.0, -lean)))
     let mid = hip.plus(shoulder).times(0.5)
     p.add(kit.Thing { shape: .Box, at: mid, turn: about_y(yaw).then(about_x(-lean)), size: kit.vec3(0.3, shoulder.minus(hip).length() + 0.08, 0.19), color: tee })
@@ -68,15 +71,18 @@ fn skater(mut p: kit.Picture, g: Play) {
     let head = shoulder.plus(kit.UP.times(0.15)).plus(turn.apply(kit.vec3(0.0, 0.0, -0.03)))
     p.add(kit.Thing { shape: .Ball, at: head, size: kit.vec3(0.23, 0.23, 0.23), color: helm })
     p.add(kit.Thing { shape: .Box, at: head.plus(kit.UP.times(0.05)).plus(turn.apply(kit.vec3(0.0, 0.0, -0.09))), turn: about_y(yaw), size: kit.vec3(0.2, 0.06, 0.1), color: kit.rgb(0x3A3D45) })
-    // right arm holds the gun where the eyes look
-    let pitch = (g.eye.tilt + 0.35).clamp(-0.4, 0.4)
-    let aim = kit.way_of(g.eye.yaw, pitch * 0.6)
+    // right arm holds the gun where the eyes look — along the camera ray, where the rounds go
+    let aim = kit.way_of(g.eye.yaw, (g.eye.tilt * 0.85).clamp(-0.5, 0.5))
     let shoulder_r = shoulder.plus(turn.apply(kit.vec3(0.17, -0.02, 0.0)))
     let hand_r = shoulder_r.plus(aim.times(0.36)).plus(kit.UP.times(0.03))
     bone(mut p, shoulder_r, hand_r, 0.085, tee)
     p.add(kit.Thing { shape: .Box, at: hand_r.plus(aim.times(0.13)), turn: kit.turn_from_to(kit.UP, aim), size: kit.vec3(0.05, 0.26, 0.07), color: kit.rgb(0x1C1E24), metal: 0.6 })
-    // left arm out for balance
+    // left arm: out for balance, down and over to the board for a grab,
+    // wide and wild through a stumble
     let shoulder_l = shoulder.plus(turn.apply(kit.vec3(-0.17, -0.02, 0.0)))
-    let hand_l = shoulder_l.plus(turn.apply(kit.vec3(-0.3, 0.1 + 0.25 * air, 0.12)))
+    let balance = shoulder_l.plus(turn.apply(kit.vec3(-0.3, 0.1 + 0.25 * air, 0.12)))
+    let reach = board_at.plus(turn.apply(kit.vec3(-0.02, 0.09, 0.0)))
+    let flail = shoulder_l.plus(turn.apply(kit.vec3(-0.44, 0.34, -0.08)))
+    let hand_l = balance.mix(reach, grab).mix(flail, stum)
     bone(mut p, shoulder_l, hand_l, 0.085, tee)
 }

@@ -13,6 +13,10 @@ struct Pose {
     spin: f32
     air: f32
     bank: f32
+    /// 0 riding, 1 reached down and holding the board.
+    grab: f32 = 0.0
+    /// 0 steady, 1 flailing after a sketchy landing.
+    stumble: f32 = 0.0
 }
 
 struct Stage {
@@ -26,17 +30,31 @@ struct Stage {
     hurt_at: u32 = 0
     hurt_from: kit.Vec3 = kit.Vec3 {}
     shot_at: u32 = 0
+    /// The tracer itself only when a round struck something; shot_at is every pull.
+    tracer_at: u32 = 0
     shot_from: kit.Vec3 = kit.Vec3 {}
     shot_to: kit.Vec3 = kit.Vec3 {}
     hit_at: kit.Vec3 = kit.Vec3 {}
     kill_at: kit.Vec3 = kit.Vec3 {}
     kill_pitch: f32 = 1.0
-    was: Pose = Pose { at: kit.vec3(0.0, 0.0, 0.0), yaw: 0.0, spin: 0.0, air: 0.0, bank: 0.0 }
-    now: Pose = Pose { at: kit.vec3(0.0, 0.0, 0.0), yaw: 0.0, spin: 0.0, air: 0.0, bank: 0.0 }
+    /// The crosshair: a hit flashed an X, and whether a dead one sits under the aim.
+    mark_at: u32 = 0
+    mark_kill: bool = false
+    hot: bool = false
+    /// Where the board pushed off and landed, for the dust.
+    jump_at: u32 = 0
+    jump_where: kit.Vec3 = kit.Vec3 {}
+    land_at: u32 = 0
+    land_where: kit.Vec3 = kit.Vec3 {}
+    /// When a trick landed clean and when the multiplier last grew, for the pulses.
+    mult_at: u32 = 0
+    stumble_at: u32 = 0
+    was: Pose = Pose { at: kit.vec3(0.0, 0.0, 0.0), yaw: 0.0, spin: 0.0, air: 0.0, bank: 0.0, grab: 0.0, stumble: 0.0 }
+    now: Pose = Pose { at: kit.vec3(0.0, 0.0, 0.0), yaw: 0.0, spin: 0.0, air: 0.0, bank: 0.0, grab: 0.0, stumble: 0.0 }
 }
 
 fn Stage.new(at: kit.Vec3) -> Stage {
-    let pose = Pose { at, yaw: 0.0, spin: 0.0, air: 0.0, bank: 0.0 }
+    let pose = Pose { at, yaw: 0.0, spin: 0.0, air: 0.0, bank: 0.0, grab: 0.0, stumble: 0.0 }
     Stage { clock: 1000, was: pose, now: pose }
 }
 
@@ -82,6 +100,11 @@ fn look(mut g: Play) {
         now.spin = g.spin
     }
     now.air += ((if grounded { 0.0 } else { 1.0 }) - old.air) * (if grounded { 0.5 } else { 0.3 })
+    // The grab reaches down and holds; the stumble flails out and rights itself.
+    let grabbed = if !grounded && g.grab_steps > 0 { 1.0 } else { 0.0 }
+    now.grab += (grabbed - old.grab) * 0.35
+    let stum = if g.stumble_ticks > 0 { 1.0 } else { 0.0 }
+    now.stumble += (stum - old.stumble) * (if stum > old.stumble { 0.5 } else { 0.07 })
     g.show.was = old
     g.show.now = now
 }

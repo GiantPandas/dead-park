@@ -15,7 +15,7 @@ fn hud(mut w: kit.Words, g: Play) {
         w.text(.Left, 13.0, -24.0, 15.0, gold, "DEAD PARK")
         w.text(.Left, 13.0, -11.0, 4.4, pearl, "Skate. Shoot. Survive the shift.")
         w.text(.Left, 13.0, -2.0, 3.2, pearl.faded(0.85), "WASD skate   MOUSE look   CLICK shoot")
-        w.text(.Left, 13.0, 4.0, 3.2, pearl.faded(0.85), "SPACE ollie   A/D spin in the air   E grab")
+        w.text(.Left, 13.0, 4.0, 3.2, pearl.faded(0.85), "SPACE ollie   A/D spin   E grab — land it straight")
         w.text(.Left, 13.0, 10.0, 3.2, pearl.faded(0.85), "1/2/3 pick upgrades   R restart")
         w.text(.Left, 13.0, 17.0, 3.2, call, "Five waves. Clear them and the park is yours.")
         w.text(.Left, 13.0, 27.0, 4.6, call, "PRESS ENTER TO DROP IN")
@@ -52,7 +52,16 @@ fn playing_hud(mut w: kit.Words, g: Play, pearl: kit.Color, ink: kit.Color, gold
     w.box(.TopRight, 3.0, 3.0, 40.0, 21.0, 2.0, ink.faded(0.6))
     w.text(.TopRight, 5.5, 5.0, 5.6, pearl, "${g.score}")
     let mult_color = if g.mult >= 3.0 { blood } else if g.mult >= 2.0 { gold } else { pearl.faded(0.9) }
-    w.text(.TopRight, 5.5, 13.5, 6.4, mult_color, "x${(g.mult * 10.0).to_u32() / 10}.${(g.mult * 10.0).to_u32() % 10}")
+    // the number swells for a moment when the combo grows
+    let since_mult = g.show.since(g.show.mult_at)
+    let swell = if since_mult < 12 { (12 - since_mult).to_f32() / 12.0 } else { 0.0 }
+    w.text(.TopRight, 5.5, 13.5, 6.4 * (1.0 + 0.45 * swell), mult_color, "x${(g.mult * 10.0).to_u32() / 10}.${(g.mult * 10.0).to_u32() % 10}")
+    // the combo timer: what is left of the chain before it cools off
+    if g.mult > 1.0 {
+        let left = 1.0 - (g.mult_idle.to_f32() / 300.0).clamp(0.0, 1.0)
+        w.box(.TopRight, 3.0, 25.5, 40.0, 2.4, 1.0, ink.faded(0.6))
+        w.box(.TopRight, 3.6, 25.9, 38.8 * left, 1.6, 0.8, mult_color)
+    }
     // health, bottom left
     let hp = g.hp.max(0.0)
     let frac = (hp / hp_max_of(g)).clamp(0.0, 1.0)
@@ -60,13 +69,18 @@ fn playing_hud(mut w: kit.Words, g: Play, pearl: kit.Color, ink: kit.Color, gold
     let bar_color = if frac > 0.5 { kit.rgb(0x7EC850) } else if frac > 0.25 { gold } else { blood }
     w.box(.BottomLeft, 3.6, 4.5, 40.8 * frac, 4.0, 1.6, bar_color)
     w.text(.BottomLeft, 5.5, 11.5, 3.2, pearl.faded(0.9), "${hp.to_u32()} HP")
-    // trick popup, over the skater's head
+    // trick popup, over the skater's head — ink behind it so it reads against the sky
     let trick_age = g.show.age(g.show.trick_at, 0.0)
     if trick_age < 1.6 && g.show.trick != "" {
         let rise = trick_age * 6.0
         let fade_out = if trick_age > 1.1 { (1.6 - trick_age) / 0.5 } else { 1.0 }
-        w.text(.Middle, 0.0, -18.0 - rise, 6.0, gold.faded(fade_out), g.show.trick)
-        w.text(.Middle, 0.0, -10.0 - rise, 4.4, pearl.faded(fade_out), "+${g.show.trick_value}")
+        let trick_col = if g.show.trick == "SKETCHY" { blood } else { gold }
+        w.text(.Middle, 0.45, -17.55 - rise, 6.0, ink.faded(fade_out * 0.85), g.show.trick)
+        w.text(.Middle, 0.0, -18.0 - rise, 6.0, trick_col.faded(fade_out), g.show.trick)
+        if g.show.trick_value > 0 {
+            w.text(.Middle, 0.45, -9.55 - rise, 4.4, ink.faded(fade_out * 0.85), "+${g.show.trick_value}")
+            w.text(.Middle, 0.0, -10.0 - rise, 4.4, pearl.faded(fade_out), "+${g.show.trick_value}")
+        }
     }
     // the wave banner, for a moment at the start of each wave
     let wave_age = g.show.age(g.show.wave_at, 0.0)
@@ -90,5 +104,26 @@ fn playing_hud(mut w: kit.Words, g: Play, pearl: kit.Color, ink: kit.Color, gold
             w.text(.Middle, x, 14.0, 2.8, pearl.faded(0.6), "LEVEL ${lvl + 1} OF ${up_max(g.cards[k]) + 1}")
         }
         return
+    }
+    // the crosshair: a dot and four ticks, dead center — where the rounds go.
+    // They open with the kick of the gun, go gold when a dead one sits under the aim,
+    // and a round that lands flashes an X over them.
+    let cross_col = if g.show.hot { gold } else { pearl.faded(0.8) }
+    let since_shot = g.show.since(g.show.shot_at)
+    let recoil = if since_shot < 9 { (9 - since_shot).to_f32() / 9.0 } else { 0.0 }
+    let gap = 2.6 + recoil * 2.6 + (pellets_of(g) - 1).to_f32() * 0.55
+    let tick = 2.2 - recoil * 0.8
+    let thin = 0.62
+    w.box(.Middle, 0.0, 0.0, 0.9, 0.9, 0.45, cross_col)
+    w.box(.Middle, 0.0, -(gap + tick / 2.0), thin, tick, 0.3, cross_col)
+    w.box(.Middle, 0.0, gap + tick / 2.0, thin, tick, 0.3, cross_col)
+    w.box(.Middle, -(gap + tick / 2.0), 0.0, tick, thin, 0.3, cross_col)
+    w.box(.Middle, gap + tick / 2.0, 0.0, tick, thin, 0.3, cross_col)
+    let since_mark = g.show.since(g.show.mark_at)
+    if g.show.mark_at > 0 && since_mark < 10 {
+        let fade = 1.0 - since_mark.to_f32() / 10.0
+        let size = if g.show.mark_kill { 11.5 } else { 8.5 }
+        let col = if g.show.mark_kill { blood.faded(fade) } else { pearl.faded(fade) }
+        w.text(.Middle, 0.0, -0.6, size, col, "X")
     }
 }
