@@ -168,6 +168,9 @@ node ../orc-blood/cli/orc.mjs publish             # build publish/ (runs full ga
   (all rights reserved — kept closed because the model carries friends' likenesses, and the consent
   covers making games, not open remixing). `orc check` passes and no longer flags the credit, so
   it's publish-ready. The "What is by others" section was corrected too (kite *is* imported).
+- **Live:** published — `orc publish` (all checks + the visitor smoke test pass) pushed to
+  `gh-pages` (9e1fd21). Playable at <https://giantpandas.github.io/dead-park/>; kite.glb confirmed
+  served (200). Source pushed to `main` (3e85626) as well.
 - **Zombies:** Raver is making rigged + textured zombie assets by hand — the box primitives and the
   spacechad zombie-mocap idea stay parked until those land; wire them in as `kit.actor` then.
 - **Next:** deepen the Air/Grab/Stumble poses if they read weakly in play (the sheet says they're
